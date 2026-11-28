@@ -122,12 +122,14 @@ func TestUploadSourceWorkerDiscoversStoredUploadWithoutReadingSource(t *testing.
 			}}); err != nil {
 				t.Fatal(err)
 			}
-			var state string
-			if err := db.Pool.QueryRow(ctx, `SELECT state FROM upload_sessions WHERE id=$1`, uploadID).Scan(&state); err != nil {
+			var sessions, receipts int
+			if err := db.Pool.QueryRow(ctx, `SELECT
+ (SELECT count(*) FROM upload_sessions WHERE id=$1),
+ (SELECT count(*) FROM upload_completion_receipts WHERE upload_id=$1)`, uploadID).Scan(&sessions, &receipts); err != nil {
 				t.Fatal(err)
 			}
-			if state != "completed" || storage.uploads != 1 {
-				t.Fatalf("session state=%s, Telegram uploads=%d; want completed and 1", state, storage.uploads)
+			if sessions != 0 || receipts != 1 || storage.uploads != 1 {
+				t.Fatalf("sessions=%d receipts=%d Telegram uploads=%d; want 0, 1, 1", sessions, receipts, storage.uploads)
 			}
 		})
 	}

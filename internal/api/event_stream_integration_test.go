@@ -66,8 +66,29 @@ func TestGeneratedServerEventStreamReplayTicketAndShutdown(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewServer() error = %v", err)
 	}
-	server := httptest.NewServer(generated)
+	// Canceling a client request does not wait for the server to release
+	// its single stream slot. Wait for the handler before reconnecting.
+	streamClosed := make(chan struct{}, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-Test-Track-Stream") == "1" {
+			defer func() { streamClosed <- struct{}{} }()
+		}
+		generated.ServeHTTP(w, r)
+	}))
 	defer server.Close()
+	openStream := func(endpoint string, headers map[string]string) (*http.Response, context.CancelFunc) {
+		t.Helper()
+		response, cancel := openEventStream(t, endpoint, headers)
+		return response, func() {
+			cancel()
+			_ = response.Body.Close()
+			select {
+			case <-streamClosed:
+			case <-ctx.Done():
+				t.Fatal("server did not release the event stream")
+			}
+		}
+	}
 
 	unauthorized, err := http.Get(server.URL + "/v1/events")
 	if err != nil {
@@ -110,7 +131,7 @@ func TestGeneratedServerEventStreamReplayTicketAndShutdown(t *testing.T) {
 	}
 
 	firstURL := server.URL + "/v1/events?ticket=" + url.QueryEscape(ticket.Ticket) + "&after=0"
-	firstResponse, firstCancel := openEventStream(t, firstURL, nil)
+	firstResponse, firstCancel := openStream(firstURL, nil)
 	if got := firstResponse.Header.Get("Content-Type"); !strings.HasPrefix(got, "text/event-stream") {
 		t.Fatalf("Content-Type = %q", got)
 	}
@@ -122,7 +143,6 @@ func TestGeneratedServerEventStreamReplayTicketAndShutdown(t *testing.T) {
 	}
 	firstFrame := readEventFrame(t, bufio.NewReader(firstResponse.Body), "file.created")
 	firstCancel()
-	_ = firstResponse.Body.Close()
 	firstID, err := strconv.ParseInt(firstFrame["id"], 10, 64)
 	if err != nil || firstID <= 0 {
 		t.Fatalf("first event id = %q, %v", firstFrame["id"], err)
@@ -140,7 +160,7 @@ func TestGeneratedServerEventStreamReplayTicketAndShutdown(t *testing.T) {
 		t.Fatalf("first event data = %#v", firstData)
 	}
 
-	liveResponse, liveCancel := openEventStream(t, server.URL+"/v1/events?types=file.created,file.updated", map[string]string{
+	liveResponse, liveCancel := openStream(server.URL+"/v1/events?types=file.created,file.updated", map[string]string{
 		"Authorization": "Bearer test-token",
 	})
 	liveReader := bufio.NewReader(liveResponse.Body)
@@ -153,19 +173,17 @@ func TestGeneratedServerEventStreamReplayTicketAndShutdown(t *testing.T) {
 	}
 	liveFrame := readEventFrame(t, liveReader, "file.updated")
 	liveCancel()
-	_ = liveResponse.Body.Close()
 	liveID, err := strconv.ParseInt(liveFrame["id"], 10, 64)
 	if err != nil || liveID <= firstID {
 		t.Fatalf("live event id = %q, first = %d, error = %v", liveFrame["id"], firstID, err)
 	}
 
-	secondResponse, secondCancel := openEventStream(t, server.URL+"/v1/events?types=file.created,file.updated", map[string]string{
+	secondResponse, secondCancel := openStream(server.URL+"/v1/events?types=file.created,file.updated", map[string]string{
 		"Authorization": "Bearer test-token",
 		"Last-Event-ID": strconv.FormatInt(firstID, 10),
 	})
 	secondFrame := readEventFrame(t, bufio.NewReader(secondResponse.Body), "file.updated")
 	secondCancel()
-	_ = secondResponse.Body.Close()
 	secondID, err := strconv.ParseInt(secondFrame["id"], 10, 64)
 	if err != nil || secondID <= firstID {
 		t.Fatalf("second event id = %q, first = %d, error = %v", secondFrame["id"], firstID, err)
@@ -202,7 +220,7 @@ func TestGeneratedServerEventStreamReplayTicketAndShutdown(t *testing.T) {
 	if _, err := db.Pool.Exec(ctx, "DELETE FROM user_events WHERE user_id = 1001"); err != nil {
 		t.Fatal(err)
 	}
-	gapResponse, gapCancel := openEventStream(t, server.URL+"/v1/events", map[string]string{
+	gapResponse, gapCancel := openStream(server.URL+"/v1/events", map[string]string{
 		"Authorization": "Bearer test-token",
 		"Last-Event-ID": strconv.FormatInt(firstID, 10),
 	})
@@ -214,9 +232,8 @@ func TestGeneratedServerEventStreamReplayTicketAndShutdown(t *testing.T) {
 		t.Fatalf("gap control frame = %#v", frame)
 	}
 	gapCancel()
-	_ = gapResponse.Body.Close()
 
-	shutdownResponse, shutdownCancel := openEventStream(t, server.URL+"/v1/events", map[string]string{
+	shutdownResponse, shutdownCancel := openStream(server.URL+"/v1/events", map[string]string{
 		"Authorization": "Bearer test-token",
 		"Last-Event-ID": strconv.FormatInt(secondID, 10),
 	})
@@ -279,7 +296,6 @@ func TestGeneratedServerEventStreamReplayTicketAndShutdown(t *testing.T) {
 		t.Fatal("event stream did not close with the event service")
 	}
 	shutdownCancel()
-	_ = shutdownResponse.Body.Close()
 }
 
 func openEventStream(t *testing.T, endpoint string, headers map[string]string) (*http.Response, context.CancelFunc) {
@@ -293,6 +309,7 @@ func openEventStream(t *testing.T, endpoint string, headers map[string]string) (
 	for name, value := range headers {
 		request.Header.Set(name, value)
 	}
+	request.Header.Set("X-Test-Track-Stream", "1")
 	response, err := http.DefaultClient.Do(request)
 	if err != nil {
 		cancel()

@@ -46,6 +46,34 @@ SELECT *
 FROM /* TEMPLATE: schema */upload_sessions
 WHERE id = sqlc.arg(upload_id);
 
+-- name: GetUploadCompletion :one
+SELECT sqlc.embed(f), r.upload_id, r.parent_id, r.part_size, r.expires_at
+FROM /* TEMPLATE: schema */upload_completion_receipts r
+JOIN /* TEMPLATE: schema */files f ON f.id = r.file_id
+WHERE r.upload_id = sqlc.arg(upload_id);
+
+-- name: CreateUploadCompletionReceipt :exec
+INSERT INTO /* TEMPLATE: schema */upload_completion_receipts
+    (upload_id, file_id, parent_id, part_size, expires_at)
+SELECT id, file_id, parent_id, part_size, expires_at
+FROM /* TEMPLATE: schema */upload_sessions
+WHERE id = sqlc.arg(upload_id) AND user_id = sqlc.arg(user_id)
+  AND state = 'completed' AND file_id IS NOT NULL;
+
+-- name: GetCompletedUploadPart :one
+SELECT sqlc.embed(p)
+FROM /* TEMPLATE: schema */upload_completion_receipts r
+JOIN /* TEMPLATE: schema */files f ON f.id = r.file_id
+JOIN /* TEMPLATE: schema */file_parts p ON p.file_id = f.id
+WHERE r.upload_id = sqlc.arg(upload_id)
+  AND f.user_id = sqlc.arg(user_id)
+  AND p.part_no = sqlc.arg(part_no);
+
+-- name: DeleteCompletedUploadSession :exec
+DELETE FROM /* TEMPLATE: schema */upload_sessions
+WHERE id = sqlc.arg(upload_id) AND user_id = sqlc.arg(user_id)
+  AND state = 'completed';
+
 -- name: ListUploadSessions :many
 SELECT *
 FROM /* TEMPLATE: schema */upload_sessions

@@ -48,7 +48,7 @@ func TestSyncChannelsRegistersOnlyChosenChannels(t *testing.T) {
 	if _, err := h.SyncChannels(ctx, &gen.ChannelSyncRequest{ChannelIds: []int64{}}, gen.SyncChannelsParams{}); err != nil {
 		t.Fatal(err)
 	}
-	rows, err := h.Channels.List(ctx, channels.ListInput{UserID: 1001})
+	rows, err := h.Channels.List(ctx, channels.ListInput{UserID: 1001, Limit: 10})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -582,6 +582,14 @@ type TelegramLoginFlow struct {
 	CreatedAt               pgtype.Timestamptz  `json:"created_at"`
 }
 
+type UploadCompletionReceipt struct {
+	UploadID  pgtype.UUID        `json:"upload_id"`
+	FileID    pgtype.UUID        `json:"file_id"`
+	ParentID  pgtype.UUID        `json:"parent_id"`
+	PartSize  int64              `json:"part_size"`
+	ExpiresAt pgtype.Timestamptz `json:"expires_at"`
+}
+
 type UploadPart struct {
 	UploadID       pgtype.UUID        `json:"upload_id"`
 	PartNo         int32              `json:"part_no"`

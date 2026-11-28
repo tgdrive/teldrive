@@ -204,6 +204,25 @@ func (q *Queries) CountInvalidOpenEndedUploadParts(ctx context.Context, arg Coun
 	return column_1, err
 }
 
+const createUploadCompletionReceipt = `-- name: CreateUploadCompletionReceipt :exec
+INSERT INTO /* TEMPLATE: schema */upload_completion_receipts
+    (upload_id, file_id, parent_id, part_size, expires_at)
+SELECT id, file_id, parent_id, part_size, expires_at
+FROM /* TEMPLATE: schema */upload_sessions
+WHERE id = $1 AND user_id = $2
+  AND state = 'completed' AND file_id IS NOT NULL
+`
+
+type CreateUploadCompletionReceiptParams struct {
+	UploadID pgtype.UUID `json:"upload_id"`
+	UserID   int64       `json:"user_id"`
+}
+
+func (q *Queries) CreateUploadCompletionReceipt(ctx context.Context, arg CreateUploadCompletionReceiptParams) error {
+	_, err := q.db.Exec(ctx, createUploadCompletionReceipt, arg.UploadID, arg.UserID)
+	return err
+}
+
 const createUploadSession = `-- name: CreateUploadSession :one
 INSERT INTO /* TEMPLATE: schema */upload_sessions (
     id,
@@ -298,6 +317,22 @@ func (q *Queries) CreateUploadSession(ctx context.Context, arg CreateUploadSessi
 		&i.CompletedAt,
 	)
 	return &i, err
+}
+
+const deleteCompletedUploadSession = `-- name: DeleteCompletedUploadSession :exec
+DELETE FROM /* TEMPLATE: schema */upload_sessions
+WHERE id = $1 AND user_id = $2
+  AND state = 'completed'
+`
+
+type DeleteCompletedUploadSessionParams struct {
+	UploadID pgtype.UUID `json:"upload_id"`
+	UserID   int64       `json:"user_id"`
+}
+
+func (q *Queries) DeleteCompletedUploadSession(ctx context.Context, arg DeleteCompletedUploadSessionParams) error {
+	_, err := q.db.Exec(ctx, deleteCompletedUploadSession, arg.UploadID, arg.UserID)
+	return err
 }
 
 const deleteUploadPartsForCleanup = `-- name: DeleteUploadPartsForCleanup :execrows
@@ -532,6 +567,44 @@ func (q *Queries) GetAllUploadPartSummary(ctx context.Context, uploadID pgtype.U
 	return &i, err
 }
 
+const getCompletedUploadPart = `-- name: GetCompletedUploadPart :one
+SELECT p.file_id, p.part_no, p.channel_id, p.message_id, p.plain_size, p.stored_size, p.checksum, p.salt, p.created_at, p.block_hashes
+FROM /* TEMPLATE: schema */upload_completion_receipts r
+JOIN /* TEMPLATE: schema */files f ON f.id = r.file_id
+JOIN /* TEMPLATE: schema */file_parts p ON p.file_id = f.id
+WHERE r.upload_id = $1
+  AND f.user_id = $2
+  AND p.part_no = $3
+`
+
+type GetCompletedUploadPartParams struct {
+	UploadID pgtype.UUID `json:"upload_id"`
+	UserID   int64       `json:"user_id"`
+	PartNo   int32       `json:"part_no"`
+}
+
+type GetCompletedUploadPartRow struct {
+	FilePart FilePart `json:"file_part"`
+}
+
+func (q *Queries) GetCompletedUploadPart(ctx context.Context, arg GetCompletedUploadPartParams) (*GetCompletedUploadPartRow, error) {
+	row := q.db.QueryRow(ctx, getCompletedUploadPart, arg.UploadID, arg.UserID, arg.PartNo)
+	var i GetCompletedUploadPartRow
+	err := row.Scan(
+		&i.FilePart.FileID,
+		&i.FilePart.PartNo,
+		&i.FilePart.ChannelID,
+		&i.FilePart.MessageID,
+		&i.FilePart.PlainSize,
+		&i.FilePart.StoredSize,
+		&i.FilePart.Checksum,
+		&i.FilePart.Salt,
+		&i.FilePart.CreatedAt,
+		&i.FilePart.BlockHashes,
+	)
+	return &i, err
+}
+
 const getStoredUploadPartSummary = `-- name: GetStoredUploadPartSummary :one
 SELECT
     count(*)::integer AS part_count,
@@ -561,6 +634,50 @@ func (q *Queries) GetStoredUploadPartSummary(ctx context.Context, uploadID pgtyp
 		&i.StoredSize,
 		&i.MinPartNo,
 		&i.MaxPartNo,
+	)
+	return &i, err
+}
+
+const getUploadCompletion = `-- name: GetUploadCompletion :one
+SELECT f.id, f.user_id, f.parent_id, f.name, f.kind, f.mime_type, f.size, f.hash_algorithm, f.hash_value, f.encryption, f.encryption_key_version, f.status, f.mod_time, f.generation, f.created_at, f.updated_at, f.deleted_at, r.upload_id, r.parent_id, r.part_size, r.expires_at
+FROM /* TEMPLATE: schema */upload_completion_receipts r
+JOIN /* TEMPLATE: schema */files f ON f.id = r.file_id
+WHERE r.upload_id = $1
+`
+
+type GetUploadCompletionRow struct {
+	File      File               `json:"file"`
+	UploadID  pgtype.UUID        `json:"upload_id"`
+	ParentID  pgtype.UUID        `json:"parent_id"`
+	PartSize  int64              `json:"part_size"`
+	ExpiresAt pgtype.Timestamptz `json:"expires_at"`
+}
+
+func (q *Queries) GetUploadCompletion(ctx context.Context, uploadID pgtype.UUID) (*GetUploadCompletionRow, error) {
+	row := q.db.QueryRow(ctx, getUploadCompletion, uploadID)
+	var i GetUploadCompletionRow
+	err := row.Scan(
+		&i.File.ID,
+		&i.File.UserID,
+		&i.File.ParentID,
+		&i.File.Name,
+		&i.File.Kind,
+		&i.File.MimeType,
+		&i.File.Size,
+		&i.File.HashAlgorithm,
+		&i.File.HashValue,
+		&i.File.Encryption,
+		&i.File.EncryptionKeyVersion,
+		&i.File.Status,
+		&i.File.ModTime,
+		&i.File.Generation,
+		&i.File.CreatedAt,
+		&i.File.UpdatedAt,
+		&i.File.DeletedAt,
+		&i.UploadID,
+		&i.ParentID,
+		&i.PartSize,
+		&i.ExpiresAt,
 	)
 	return &i, err
 }

@@ -36,9 +36,11 @@ type Querier interface {
 	CreateSession(ctx context.Context, arg CreateSessionParams) (*Session, error)
 	CreateShareDownloadSession(ctx context.Context, arg CreateShareDownloadSessionParams) error
 	CreateTelegramLoginFlow(ctx context.Context, arg CreateTelegramLoginFlowParams) (*TelegramLoginFlow, error)
+	CreateUploadCompletionReceipt(ctx context.Context, arg CreateUploadCompletionReceiptParams) error
 	CreateUploadSession(ctx context.Context, arg CreateUploadSessionParams) (*UploadSession, error)
 	DeleteBot(ctx context.Context, arg DeleteBotParams) (int64, error)
 	DeleteChannel(ctx context.Context, arg DeleteChannelParams) (int64, error)
+	DeleteCompletedUploadSession(ctx context.Context, arg DeleteCompletedUploadSessionParams) error
 	DeleteExpiredEventStreamTickets(ctx context.Context) (int64, error)
 	DeleteExpiredIdempotencyKeys(ctx context.Context) (int64, error)
 	DeleteExpiredTelegramLoginFlows(ctx context.Context) (int64, error)
@@ -59,6 +61,7 @@ type Querier interface {
 	GetAllUploadPartSummary(ctx context.Context, uploadID pgtype.UUID) (*GetAllUploadPartSummaryRow, error)
 	GetBot(ctx context.Context, arg GetBotParams) (*Bot, error)
 	GetChannelForUser(ctx context.Context, arg GetChannelForUserParams) (*Channel, error)
+	GetCompletedUploadPart(ctx context.Context, arg GetCompletedUploadPartParams) (*GetCompletedUploadPartRow, error)
 	GetDriveStatistics(ctx context.Context, userID int64) (*GetDriveStatisticsRow, error)
 	GetEventStreamTicketUser(ctx context.Context, tokenHash []byte) (int64, error)
 	GetFileAccessGrantForOwner(ctx context.Context, arg GetFileAccessGrantForOwnerParams) (*FileAccessGrant, error)
@@ -75,6 +78,7 @@ type Querier interface {
 	GetStoredUploadPartSummary(ctx context.Context, uploadID pgtype.UUID) (*GetStoredUploadPartSummaryRow, error)
 	GetTelegramLoginFlow(ctx context.Context, id pgtype.UUID) (*TelegramLoginFlow, error)
 	GetTelegramLoginFlowForUpdate(ctx context.Context, id pgtype.UUID) (*TelegramLoginFlow, error)
+	GetUploadCompletion(ctx context.Context, uploadID pgtype.UUID) (*GetUploadCompletionRow, error)
 	GetUploadPart(ctx context.Context, arg GetUploadPartParams) (*UploadPart, error)
 	GetUploadSessionAnyOwner(ctx context.Context, uploadID pgtype.UUID) (*UploadSession, error)
 	GetUploadSessionForUser(ctx context.Context, arg GetUploadSessionForUserParams) (*UploadSession, error)

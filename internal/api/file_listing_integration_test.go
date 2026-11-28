@@ -103,7 +103,7 @@ INSERT INTO files (id,user_id,parent_id,name,kind,mime_type,size,status,mod_time
 		t.Fatal("legacy shared-folder response unexpectedly contains parentPath")
 	}
 
-	driveParams := url.Values{"scope": {"drive"}, "limit": {"1"}}
+	driveParams := url.Values{"scope": {"drive"}, "limit": {"1"}, "kind": {"file"}}
 	drive := request("user-2002", driveParams)
 	assertStatus(drive, http.StatusOK)
 	driveResult := decode(drive)
@@ -129,7 +129,7 @@ INSERT INTO files (id,user_id,parent_id,name,kind,mime_type,size,status,mod_time
 		t.Fatalf("drive root parentPath = %s, want /", path)
 	}
 
-	recursiveParams := url.Values{"scope": {"recursive"}, "parentId": {userRoot.String()}, "limit": {"1"}}
+	recursiveParams := url.Values{"scope": {"recursive"}, "parentId": {userRoot.String()}, "limit": {"1"}, "kind": {"file"}}
 	recursive := request("user-2002", recursiveParams)
 	assertStatus(recursive, http.StatusOK)
 	recursiveResult := decode(recursive)
@@ -156,7 +156,7 @@ INSERT INTO files (id,user_id,parent_id,name,kind,mime_type,size,status,mod_time
 
 	// Cursors are bound to every meaningful advanced-listing dimension.
 	filtered := url.Values{
-		"scope": {"drive"}, "limit": {"1"}, "search": {"alpha"}, "kind": {"file"},
+		"scope": {"drive"}, "limit": {"1"}, "search": {"txt"}, "kind": {"file"},
 		"category": {"document"}, "updatedAfter": {time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)},
 		"sort": {"name"}, "order": {"asc"},
 	}
@@ -188,7 +188,7 @@ INSERT INTO files (id,user_id,parent_id,name,kind,mime_type,size,status,mod_time
 			assertStatus(request("user-2002", params), http.StatusUnprocessableEntity)
 		})
 	}
-	recursiveCursorParams := url.Values{"scope": {"recursive"}, "parentId": {userRoot.String()}, "limit": {"1"}, "cursor": {recursiveResult.NextCursor}}
+	recursiveCursorParams := url.Values{"scope": {"recursive"}, "parentId": {userRoot.String()}, "limit": {"1"}, "kind": {"file"}, "cursor": {recursiveResult.NextCursor}}
 	recursiveFolderMutation := url.Values{}
 	for key, values := range recursiveCursorParams {
 		recursiveFolderMutation[key] = append([]string(nil), values...)
@@ -196,7 +196,7 @@ INSERT INTO files (id,user_id,parent_id,name,kind,mime_type,size,status,mod_time
 	recursiveFolderMutation.Set("parentId", userNestedFolder.String())
 	assertStatus(request("user-2002", recursiveFolderMutation), http.StatusUnprocessableEntity)
 
-	legacyPaged := url.Values{"parentId": {userRoot.String()}, "limit": {"1"}}
+	legacyPaged := url.Values{"parentId": {userRoot.String()}, "limit": {"1"}, "kind": {"file"}}
 	legacyFirst := request("user-2002", legacyPaged)
 	assertStatus(legacyFirst, http.StatusOK)
 	legacyPage := decode(legacyFirst)
