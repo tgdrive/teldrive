@@ -166,7 +166,8 @@ func NewServer(handler *Handler, security *Security, opts ...gen.ServerOption) (
 // private context marker and an internal bearer credential trigger that check.
 func publicFileContentHandler(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !isFileContentRequest(r) {
+		query := r.URL.Query()
+		if !isFileContentRequest(r) || query.Has("w") || query.Has("h") || query.Has("q") {
 			next.ServeHTTP(w, r)
 			return
 		}

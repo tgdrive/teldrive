@@ -9,8 +9,8 @@ export function FileSortControls({
   sorting,
   onChange,
 }: {
-  sorting: FileBrowserPreferences;
-  onChange: (sorting: FileBrowserPreferences) => void;
+  sorting: Pick<FileBrowserPreferences, "sort" | "order">;
+  onChange: (sorting: Pick<FileBrowserPreferences, "sort" | "order">) => void;
 }) {
   const { t } = useAppLocale();
   return (

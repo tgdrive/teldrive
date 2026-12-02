@@ -484,5 +484,22 @@
         description = "Maximum low-level disk cache read attempts (Default: 10) [validate: min=1,max=100]";
       };
     };
+    "images" = {
+      "directory" = lib.mkOption {
+        type = lib.types.nullOr (lib.types.str);
+        default = null;
+        description = "Private disk cache for resized images; empty disables persistence. Use a separate directory per Teldrive process (Default: ~/.teldrive/cache/images)";
+      };
+      "max-size" = lib.mkOption {
+        type = lib.types.nullOr (lib.types.str);
+        default = null;
+        description = "Maximum disk cache size for resized images (Default: 512MB) [validate: gt=0]";
+      };
+      "max-age" = lib.mkOption {
+        type = lib.types.nullOr (lib.types.str);
+        default = null;
+        description = "Maximum age of a cached resized image (Default: 168h) [validate: gt=0]";
+      };
+    };
   };
 }

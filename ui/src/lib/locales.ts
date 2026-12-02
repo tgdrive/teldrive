@@ -24,6 +24,12 @@ export function translate(locale: AppLocale, key: string, vars?: Record<string, 
 
 export const STRINGS: Record<AppLocale, Record<string, string>> = {
   en: {
+    "appearance.thumbnailsTitle": "Image thumbnails",
+    "appearance.thumbnailsDescription": "Show image previews in grid view. Saved to your account.",
+    "appearance.thumbnailsLabel": "Show thumbnails",
+    "appearance.thumbnailWidth": "Thumbnail width (pixels)",
+    "appearance.thumbnailWidthHint":
+      "64–1024 pixels. High-DPI screens request twice this width. Tile size is unchanged.",
     "nav.files": "Files",
     "nav.recent": "Recent",
     "nav.bookmarks": "Bookmarks",
@@ -1066,6 +1072,13 @@ export const STRINGS: Record<AppLocale, Record<string, string>> = {
     "jobs.cronCustom": "Custom schedule: {expr}",
   },
   es: {
+    "appearance.thumbnailsTitle": "Miniaturas de imágenes",
+    "appearance.thumbnailsDescription":
+      "Muestra vistas previas en la cuadrícula. Se guarda en tu cuenta.",
+    "appearance.thumbnailsLabel": "Mostrar miniaturas",
+    "appearance.thumbnailWidth": "Ancho de miniatura (píxeles)",
+    "appearance.thumbnailWidthHint":
+      "64–1024 píxeles. Las pantallas de alta densidad solicitan el doble. El tamaño de las tarjetas no cambia.",
     "nav.files": "Archivos",
     "nav.recent": "Recientes",
     "nav.bookmarks": "Guardados",
@@ -2109,6 +2122,12 @@ export const STRINGS: Record<AppLocale, Record<string, string>> = {
     "jobs.cronCustom": "Programación personalizada: {expr}",
   },
   "pt-BR": {
+    "appearance.thumbnailsTitle": "Miniaturas de imagens",
+    "appearance.thumbnailsDescription": "Mostra prévias na grade. Salvo na sua conta.",
+    "appearance.thumbnailsLabel": "Mostrar miniaturas",
+    "appearance.thumbnailWidth": "Largura da miniatura (pixels)",
+    "appearance.thumbnailWidthHint":
+      "64–1024 pixels. Telas de alta densidade solicitam o dobro. O tamanho dos cartões não muda.",
     "nav.files": "Arquivos",
     "nav.recent": "Recentes",
     "nav.bookmarks": "Favoritos",
@@ -3148,6 +3167,12 @@ export const STRINGS: Record<AppLocale, Record<string, string>> = {
     "jobs.cronCustom": "Agendamento personalizado: {expr}",
   },
   ru: {
+    "appearance.thumbnailsTitle": "Миниатюры изображений",
+    "appearance.thumbnailsDescription": "Показывать превью в режиме сетки. Сохраняется в аккаунте.",
+    "appearance.thumbnailsLabel": "Показывать миниатюры",
+    "appearance.thumbnailWidth": "Ширина миниатюры (пиксели)",
+    "appearance.thumbnailWidthHint":
+      "64–1024 пикселя. На экранах высокой плотности запрашивается двойная ширина. Размер плиток не меняется.",
     "nav.files": "Файлы",
     "nav.recent": "Недавние",
     "nav.bookmarks": "Закладки",
@@ -4186,6 +4211,13 @@ export const STRINGS: Record<AppLocale, Record<string, string>> = {
     "jobs.cronCustom": "Своё расписание: {expr}",
   },
   fr: {
+    "appearance.thumbnailsTitle": "Miniatures des images",
+    "appearance.thumbnailsDescription":
+      "Afficher les aperçus en mode grille. Enregistré dans votre compte.",
+    "appearance.thumbnailsLabel": "Afficher les miniatures",
+    "appearance.thumbnailWidth": "Largeur des miniatures (pixels)",
+    "appearance.thumbnailWidthHint":
+      "64–1024 pixels. Les écrans haute densité demandent le double. La taille des tuiles reste inchangée.",
     "nav.files": "Fichiers",
     "nav.recent": "Récents",
     "nav.bookmarks": "Favoris",
@@ -5239,6 +5271,13 @@ export const STRINGS: Record<AppLocale, Record<string, string>> = {
     "jobs.cronCustom": "Planification perso : {expr}",
   },
   de: {
+    "appearance.thumbnailsTitle": "Bildminiaturen",
+    "appearance.thumbnailsDescription":
+      "Bildvorschauen in der Rasteransicht anzeigen. Wird im Konto gespeichert.",
+    "appearance.thumbnailsLabel": "Miniaturen anzeigen",
+    "appearance.thumbnailWidth": "Miniaturbreite (Pixel)",
+    "appearance.thumbnailWidthHint":
+      "64–1024 Pixel. Hochauflösende Bildschirme fordern die doppelte Breite an. Die Kachelgröße bleibt unverändert.",
     "nav.files": "Dateien",
     "nav.recent": "Zuletzt verwendet",
     "nav.bookmarks": "Lesezeichen",
@@ -6284,6 +6323,12 @@ export const STRINGS: Record<AppLocale, Record<string, string>> = {
     "jobs.cronCustom": "Eigener Plan: {expr}",
   },
   "zh-CN": {
+    "appearance.thumbnailsTitle": "图片缩略图",
+    "appearance.thumbnailsDescription": "在网格视图中显示图片预览。设置保存在你的账户中。",
+    "appearance.thumbnailsLabel": "显示缩略图",
+    "appearance.thumbnailWidth": "缩略图宽度（像素）",
+    "appearance.thumbnailWidthHint":
+      "64–1024 像素。高像素密度屏幕请求两倍宽度。网格卡片尺寸保持不变。",
     "nav.files": "文件",
     "nav.recent": "最近",
     "nav.bookmarks": "收藏",

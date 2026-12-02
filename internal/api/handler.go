@@ -11,6 +11,7 @@ import (
 	"github.com/tgdrive/teldrive/v2/internal/events"
 	"github.com/tgdrive/teldrive/v2/internal/fileops"
 	"github.com/tgdrive/teldrive/v2/internal/health"
+	"github.com/tgdrive/teldrive/v2/internal/images"
 	"github.com/tgdrive/teldrive/v2/internal/jobs"
 	"github.com/tgdrive/teldrive/v2/internal/shares"
 	"github.com/tgdrive/teldrive/v2/internal/telegramstore"
@@ -25,6 +26,7 @@ type Handler struct {
 	Uploads                    *uploads.Service
 	UploadPipeline             *transfer.Pipeline
 	Downloader                 *transfer.Downloader
+	Images                     *images.Service
 	Events                     *events.Service
 	Health                     *health.Service
 	Jobs                       *jobs.Runtime

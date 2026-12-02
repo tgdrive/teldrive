@@ -32,6 +32,7 @@ import (
 	userevents "github.com/tgdrive/teldrive/v2/internal/events"
 	"github.com/tgdrive/teldrive/v2/internal/fileops"
 	"github.com/tgdrive/teldrive/v2/internal/health"
+	"github.com/tgdrive/teldrive/v2/internal/images"
 	"github.com/tgdrive/teldrive/v2/internal/jobs"
 	"github.com/tgdrive/teldrive/v2/internal/legacymigrate"
 	"github.com/tgdrive/teldrive/v2/internal/secureblob"
@@ -62,6 +63,7 @@ type App struct {
 	telegramDownloads *telegramstore.DownloadClientPool
 	globalCache       cache.Cacher
 	downloadCache     *varccache.Cache
+	images            *images.Service
 	storage           telegramstore.Storage
 	catalog           *catalog.Service
 
@@ -202,6 +204,20 @@ func New(ctx context.Context, cfg config.Config, dependencies Dependencies) (*Ap
 		}
 	}()
 	downloader := transfer.NewDownloader(catalogService, storage, keys).WithCache(downloadCache)
+	imageDirectory, err := expandHomePath(cfg.Cache.Images.Directory)
+	if err != nil {
+		return nil, fmt.Errorf("resolve image cache directory: %w", err)
+	}
+	imageService, err := images.New(imageDirectory, int64(cfg.Cache.Images.MaxSize), cfg.Cache.Images.MaxAge)
+	if err != nil {
+		return nil, fmt.Errorf("create image processor: %w", err)
+	}
+	cleanupImages := true
+	defer func() {
+		if cleanupImages {
+			_ = imageService.Close()
+		}
+	}()
 	fileService, err := fileops.NewService(pool, catalogService, channelService, storage)
 	if err != nil {
 		return nil, fmt.Errorf("create file operations service: %w", err)
@@ -225,6 +241,7 @@ func New(ctx context.Context, cfg config.Config, dependencies Dependencies) (*Ap
 	).ConfigureDomains(authService, botService, channelService, fileService, shareService, telegramAccount).
 		ConfigureJobs(jobRuntime)
 	handler.UploadEncryptionRequired = cfg.Uploads.EncryptionRequired
+	handler.Images = imageService
 	httpServer, err := api.NewServer(handler, api.NewSecurity(authenticator, eventService).WithPublicFileContent(cfg.Security.PublicFileContent))
 	if err != nil {
 		return nil, fmt.Errorf("create generated HTTP server: %w", err)
@@ -250,6 +267,7 @@ func New(ctx context.Context, cfg config.Config, dependencies Dependencies) (*Ap
 		telegramDownloads: telegram.downloadClients,
 		globalCache:       globalCache,
 		downloadCache:     downloadCache,
+		images:            imageService,
 		storage:           storage,
 		catalog:           catalogService,
 		http: &http.Server{
@@ -265,6 +283,7 @@ func New(ctx context.Context, cfg config.Config, dependencies Dependencies) (*Ap
 	cleanupTelegramDownloads = false
 	cleanupGlobalCache = false
 	cleanupDownloadCache = false
+	cleanupImages = false
 	return application, nil
 }
 
@@ -420,6 +439,9 @@ func (a *App) Shutdown(ctx context.Context) error {
 		result = errors.Join(result, a.http.Shutdown(ctx))
 	}
 	// Stop cache fetchers before closing the Telegram clients they use.
+	if a.images != nil {
+		result = errors.Join(result, a.images.Close())
+	}
 	if a.downloadCache != nil {
 		result = errors.Join(result, a.downloadCache.Close())
 	}

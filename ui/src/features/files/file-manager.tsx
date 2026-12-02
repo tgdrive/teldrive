@@ -809,6 +809,7 @@ export function FileManagerPage({
     const fileQuery = pane === "secondary" ? secondaryFileQuery : primaryFileQuery;
     const browser = (
       <FileBrowser
+        imagePreviews
         files={files}
         path={location.path}
         rootLabel={

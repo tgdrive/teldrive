@@ -181,11 +181,21 @@ enum FileBrowserSort {
 model FileBrowserPreferences {
   sort: FileBrowserSort;
   order: SortOrder;
+  /** Show image thumbnails in grid view. Enabled by default. */
+  thumbnails: boolean;
+  /** Standard-density image width; high-DPI images use twice this width. Default 208. */
+  @minValue(64)
+  @maxValue(1024)
+  thumbnailWidth: int32;
 }
 
 model FileBrowserPreferencesUpdate {
   sort?: FileBrowserSort;
   order?: SortOrder;
+  thumbnails?: boolean;
+  @minValue(64)
+  @maxValue(1024)
+  thumbnailWidth?: int32;
 }
 
 model AppearancePreferences {

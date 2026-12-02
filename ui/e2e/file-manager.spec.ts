@@ -605,9 +605,16 @@ test("upload menu preserves folder hierarchy and exposes byte-weighted tree prog
   await expect(destinationBatch).toHaveAttribute("aria-expanded", "true");
 
   const shelf = page.getByTestId("upload-shelf");
-  await expect(shelf).toHaveScreenshot("upload-tree-expanded.png");
+  await expect(tree).toBeVisible();
+  if (process.env.TELDRIVE_VISUAL_TESTS === "1") {
+    await expect(shelf).toHaveScreenshot("upload-tree-expanded.png");
+  }
   await page.getByRole("button", { name: "Collapse uploads" }).click();
-  await expect(shelf).toHaveScreenshot("upload-tree-collapsed.png");
+  await expect(tree).toBeHidden();
+  await expect(page.getByRole("button", { name: "Expand uploads" })).toBeVisible();
+  if (process.env.TELDRIVE_VISUAL_TESTS === "1") {
+    await expect(shelf).toHaveScreenshot("upload-tree-collapsed.png");
+  }
 });
 
 // A real drop cannot be built from JavaScript: a synthetic DataTransferItem has

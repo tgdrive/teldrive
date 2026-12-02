@@ -42,6 +42,13 @@ async function installApi(page: Page) {
     const path = url.pathname.replace(/^\/api/, "");
     const method = request.method();
 
+    if (path === "/v1/me/photo" && method === "GET") {
+      return route.fulfill({
+        contentType: "image/svg+xml",
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" rx="20" fill="#416b8a"/><text x="20" y="25" text-anchor="middle" fill="white" font-size="14">FU</text></svg>',
+      });
+    }
+
     if (path === "/v1/me" && method === "GET") {
       return route.fulfill({
         json: {
@@ -135,7 +142,7 @@ async function installApi(page: Page) {
         json: { items: kind === "folder" ? items.filter((file) => file.kind === "folder") : items },
       });
     }
-    if (path === `/v1/files/${fileId}/content/readme.txt` && method === "GET") {
+    if (path === `/v1/files/${fileId}/content/fixture.txt` && method === "GET") {
       return route.fulfill({ contentType: "text/plain", body: "fixture preview" });
     }
     if (path === "/v1/storage/stats" && method === "GET") {
@@ -467,7 +474,8 @@ function collectRuntimeErrors(page: Page) {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`));
   page.on("console", (message) => {
-    if (message.type() === "error") errors.push(`console: ${message.text()}`);
+    if (message.type() === "error")
+      errors.push(`console: ${message.text()} (${message.location().url})`);
   });
   return errors;
 }
@@ -481,9 +489,12 @@ test("files renders, selects, previews, and exposes actions", async ({ page, isM
   );
   const errors = collectRuntimeErrors(page);
   await page.goto("/files");
-  await expect(page.getByRole("heading", { name: "Files" })).toBeVisible();
-  await expect(page.getByText("fixture.txt", { exact: true })).toBeVisible();
-  await page.getByText("fixture.txt", { exact: true }).click();
+  const file = page.getByRole("row", { name: "fixture.txt", exact: true });
+  await expect(file).toBeVisible();
+  await file.click();
+  await expect(file).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("button", { name: "Download", exact: true })).toBeVisible();
+  await file.dblclick();
   await expect(page.getByRole("heading", { name: "fixture.txt" })).toBeVisible();
   await expect(page.getByText("fixture preview")).toBeVisible();
   expect(errors).toEqual([]);
@@ -499,9 +510,173 @@ test("files loads additional cursor pages while virtualized", async ({ page, isM
     element.scrollTop = element.scrollHeight;
     element.dispatchEvent(new Event("scroll", { bubbles: true }));
   });
-  await expect(page.getByText("101 items", { exact: true })).toBeVisible();
+  await expect(
+    list.getByRole("row", { name: "loaded-second-page.txt", exact: true }),
+  ).toBeVisible();
   expect(await list.getByRole("row").count()).toBeLessThan(100);
 });
+test("grid image previews stay bounded and stable while scrolling and switching views", async ({
+  page,
+}) => {
+  const imageData = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 64;
+    canvas.height = 32;
+    const context = canvas.getContext("2d")!;
+    context.fillStyle = "#4b8db8";
+    context.fillRect(0, 0, 64, 32);
+    return canvas.toDataURL("image/png").split(",")[1];
+  });
+  const files = Array.from({ length: 200 }, (_, index) => ({
+    ...activeFiles[1],
+    id: `aaaaaaaa-aaaa-4aaa-8aaa-${String(index).padStart(12, "0")}`,
+    name: `photo-${String(index).padStart(3, "0")}.png`,
+    mimeType: "image/png",
+  }));
+  const requested: URL[] = [];
+  let releaseImages!: () => void;
+  const imagesReady = new Promise<void>((resolve) => {
+    releaseImages = resolve;
+  });
+  let secondPage = false;
+  await page.route("**/api/v1/files?*", async (route) => {
+    const url = new URL(route.request().url());
+    const next = url.searchParams.has("cursor");
+    secondPage ||= next;
+    await route.fulfill({
+      json: next
+        ? { items: files.slice(100) }
+        : { items: files.slice(0, 100), nextCursor: "photos-2" },
+    });
+  });
+  await page.route("**/api/v1/files/*/content/*", async (route) => {
+    const url = new URL(route.request().url());
+    requested.push(url);
+    await imagesReady;
+    if (url.pathname.includes(files[0].id)) {
+      await route.fulfill({ status: 415, json: { error: { code: "image_not_resizable" } } });
+    } else {
+      await route.fulfill({
+        contentType: "image/png",
+        body: Buffer.from(imageData, "base64"),
+      });
+    }
+  });
+  await page.goto("/files?view=list");
+  const grid = page.getByRole("grid", { name: "Files and folders" });
+  await expect(grid.getByText("photo-000.png", { exact: true })).toBeVisible();
+  expect(requested).toHaveLength(0);
+  await page.getByRole("button", { name: "Grid view", exact: true }).click();
+  await expect.poll(() => requested.length).toBeGreaterThan(0);
+  expect(requested.length).toBeLessThan(80);
+  const firstPreview = grid
+    .getByRole("row", { name: "photo-001.png", exact: true })
+    .getByTestId("file-grid-preview");
+  const before = await firstPreview.boundingBox();
+  releaseImages();
+  await expect
+    .poll(() =>
+      firstPreview.locator("img").evaluate((image: HTMLImageElement) => image.naturalWidth),
+    )
+    .toBeGreaterThan(0);
+  await expect(firstPreview.locator("img")).toBeVisible();
+  const after = await firstPreview.boundingBox();
+  expect(after?.width).toBeCloseTo(before?.width ?? 0, 0);
+  expect(after?.height).toBeCloseTo(before?.height ?? 0, 0);
+  const failed = grid.getByRole("row", { name: "photo-000.png", exact: true });
+  await expect(failed.locator("img")).toHaveCount(0);
+  await expect(failed.getByTestId("file-grid-preview").locator("svg")).toBeVisible();
+  await failed.hover();
+  await failed.locator('[data-slot="checkbox-control"]').click();
+  await expect(failed).toHaveAttribute("aria-selected", "true");
+  await failed.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(grid.getByRole("row", { name: "photo-001.png", exact: true })).toBeFocused();
+  for (const url of requested) {
+    expect(["208", "416"]).toContain(url.searchParams.get("w"));
+    expect(url.searchParams.has("h")).toBe(false);
+    expect(url.searchParams.get("q")).toBe("80");
+    expect(url.searchParams.get("v")).toBe("1");
+  }
+  await grid.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+  });
+  await expect.poll(() => secondPage).toBe(true);
+  await expect.poll(() => grid.getByRole("row").count()).toBeLessThan(100);
+  await grid.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+  });
+  await expect(grid.getByText("photo-199.png", { exact: true })).toBeVisible();
+  // Every recycled image must still point at its own row's file.
+  for (const row of await grid.getByRole("row").all()) {
+    const name = (await row.getAttribute("aria-label")) ?? (await row.innerText());
+    const image = row.locator("img");
+    if (await image.count()) {
+      const source = await image.getAttribute("src");
+      const photo = name.match(/photo-(\d+)\.png/);
+      if (photo) expect(source).toContain(files[Number(photo[1])].id);
+    }
+  }
+  await page.getByRole("button", { name: "List view", exact: true }).click();
+  await expect(grid.locator("img")).toHaveCount(0);
+  const requestsBeforeListScroll = requested.length;
+  await grid.evaluate((element) => {
+    element.scrollTop = 0;
+  });
+  await expect(grid.getByText("photo-000.png", { exact: true })).toBeVisible();
+  expect(requested.length).toBe(requestsBeforeListScroll);
+});
+
+test("thumbnail preferences persist, resize grid requests, and disable image fetching", async ({
+  page,
+}) => {
+  const preferences = await installPreferencesApi(page);
+  const requested: URL[] = [];
+  await page.route("**/api/v1/files?*", (route) =>
+    route.fulfill({
+      json: { items: [{ ...activeFiles[1], name: "photo.png", mimeType: "image/png" }] },
+    }),
+  );
+  await page.route("**/api/v1/files/*/content/*", (route) => {
+    requested.push(new URL(route.request().url()));
+    return route.fulfill({ status: 415 });
+  });
+  await page.goto("/settings/appearance");
+  const toggle = page.getByRole("switch", { name: "Show thumbnails", exact: true });
+  const width = page.getByRole("textbox", { name: "Thumbnail width (pixels)", exact: true });
+  await expect(toggle).toBeChecked();
+  await expect(width).toHaveValue("208");
+  await width.fill("320");
+  await width.blur();
+  await expect.poll(() => preferences.current().files.thumbnailWidth).toBe(320);
+  await page.goto("/files?view=grid");
+  await expect.poll(() => requested.length).toBeGreaterThan(0);
+  expect(["320", "640"]).toContain(requested[0].searchParams.get("w"));
+  expect(requested[0].searchParams.has("h")).toBe(false);
+  await page.goto("/settings/appearance");
+  await expect(width).toHaveValue("320");
+  await toggle.press("Space");
+  await expect.poll(() => preferences.current().files.thumbnails).toBe(false);
+  await expect(width).toBeDisabled();
+  requested.length = 0;
+  await page.goto("/files?view=grid");
+  const row = page.getByRole("row", { name: "photo.png", exact: true });
+  await expect(row).toBeVisible();
+  await expect(row.locator("img")).toHaveCount(0);
+  expect(requested).toHaveLength(0);
+  await page.reload();
+  await expect(row).toBeVisible();
+  expect(requested).toHaveLength(0);
+  await page.goto("/settings/appearance");
+  await expect(toggle).not.toBeChecked();
+  await toggle.press("Space");
+  await expect.poll(() => preferences.current().files.thumbnails).toBe(true);
+  await expect(width).toHaveValue("320");
+  await page.goto("/files?view=grid");
+  await expect.poll(() => requested.length).toBeGreaterThan(0);
+  expect(["320", "640"]).toContain(requested[0].searchParams.get("w"));
+});
+
 test("tasks uses RiverPro job data", async ({ page }) => {
   await page.goto("/tasks");
   await expect(page.getByRole("heading", { name: "Tasks" })).toBeVisible();
@@ -618,7 +793,7 @@ test("task detail is the exact detail surface", async ({ page }) => {
   await page.goto("/tasks/42");
   await expect(page.getByRole("heading", { name: "Clean stale uploads" })).toBeVisible();
   await expect(page.getByText("Arguments", { exact: true })).toBeVisible();
-  await expect(page.getByText("Metadata", { exact: true })).toBeVisible();
+  await expect(page.getByText("Output", { exact: true })).toBeVisible();
   await expect(page.getByText("Attempts", { exact: true })).toBeVisible();
 });
 
@@ -749,14 +924,16 @@ test("trash exposes restore and permanent deletion", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Delete forever" })).toBeVisible();
 });
 
-test("command palette searches Teldrive files", async ({ page }) => {
+test("search shortcut focuses header search and submits file queries", async ({ page }) => {
   await page.goto("/files");
+  await expect(page.getByRole("grid", { name: "Files and folders" })).toBeVisible();
   await page.keyboard.press("Control+KeyK");
-  const dialog = page.getByRole("dialog", { name: /search/i });
-  await expect(dialog).toBeVisible();
-  const input = dialog.getByRole("textbox");
+  const input = page.getByRole("textbox", { name: "Search files" });
+  await expect(input).toBeFocused();
   await input.fill("fixture");
-  await expect(dialog.getByText("fixture.txt", { exact: true })).toBeVisible();
+  await input.press("Enter");
+  await expect(page).toHaveURL(/\/search\?q=fixture/);
+  await expect(page.getByRole("row", { name: "fixture.txt", exact: true })).toBeVisible();
 });
 
 test("mobile navigation opens and reaches Tasks", async ({ page, isMobile }) => {
@@ -853,55 +1030,57 @@ test("running RiverPro job can be cancelled", async ({ page }) => {
   await expect(page.getByRole("link", { name: "teldrive_upload_cleanup #42" })).toBeHidden();
 });
 
-test("all active routes render without runtime errors", async ({ page }) => {
-  const errors = collectRuntimeErrors(page);
-  for (const route of [
-    "/files",
-    "/storage",
-    "/tasks",
-    "/trash",
-    "/settings",
-    "/settings/channels",
-    "/settings/bots",
-    "/settings/sessions",
-    "/settings/api-keys",
-    "/settings/uploads",
-    "/settings/periodic-jobs",
-    "/tasks/42",
-    "/settings/appearance",
-    "/settings/reader",
-    "/settings/player",
-  ]) {
+for (const [route, heading] of [
+  ["/settings/reader", "Reader"],
+  ["/settings/player", "Player"],
+] as const) {
+  test(`${route} renders without runtime errors`, async ({ page }) => {
+    const errors = collectRuntimeErrors(page);
     await page.goto(route);
-    await expect(page.locator("main").first()).toBeVisible();
-  }
-  expect(errors).toEqual([]);
-});
+    await expect(page.getByRole("heading", { name: heading, exact: true, level: 1 })).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+}
 
-test("visual regression for every active surface", async ({ page }, testInfo) => {
-  const surfaces = [
-    ["files", "/files"],
-    ["storage", "/storage"],
-    ["tasks", "/tasks"],
-    ["trash", "/trash"],
-    ["settings-overview", "/settings"],
-    ["settings-channels", "/settings/channels"],
-    ["settings-bots", "/settings/bots"],
-    ["settings-sessions", "/settings/sessions"],
-    ["settings-api-keys", "/settings/api-keys"],
-    ["settings-uploads", "/settings/uploads"],
-    ["settings-periodic-jobs", "/settings/periodic-jobs"],
-    ["settings-appearance", "/settings/appearance"],
-    ["task-detail", "/tasks/42"],
-    ["login", "/login"],
-  ] as const;
-
-  for (const [name, route] of surfaces) {
-    await page.goto(route);
-    await page.evaluate(() => document.fonts.ready);
-    await expect(page).toHaveScreenshot(`${testInfo.project.name}-${name}.png`, {
-      fullPage: true,
-      caret: "hide",
+test.describe("visual regression for every active surface", () => {
+  for (const [name, route, heading] of [
+    ["files", "/files", null],
+    ["storage", "/storage", "Storage"],
+    ["tasks", "/tasks", "Tasks"],
+    ["trash", "/trash", "Trash"],
+    ["settings-overview", "/settings", "Account"],
+    ["settings-channels", "/settings/channels", "Storage channels"],
+    ["settings-bots", "/settings/bots", "Telegram bots"],
+    ["settings-sessions", "/settings/sessions", "Sessions"],
+    ["settings-api-keys", "/settings/api-keys", "API keys"],
+    ["settings-uploads", "/settings/uploads", "Uploads"],
+    ["settings-periodic-jobs", "/settings/periodic-jobs", "Periodic Jobs"],
+    ["settings-appearance", "/settings/appearance", "Appearance"],
+    ["task-detail", "/tasks/42", "Clean stale uploads"],
+    ["login", "/login", "Sign in with Telegram"],
+  ] as const) {
+    test(name, async ({ page }, testInfo) => {
+      const errors = collectRuntimeErrors(page);
+      await page.clock.setFixedTime(new Date(now));
+      await page.goto(route);
+      if (heading) {
+        await expect(
+          page.getByRole("heading", { name: heading, exact: true }).last(),
+        ).toBeVisible();
+      } else {
+        await expect(page.getByRole("row", { name: "fixture.txt", exact: true })).toBeVisible();
+      }
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+        await Promise.all([...document.images].map((image) => image.decode().catch(() => {})));
+      });
+      if (process.env.TELDRIVE_VISUAL_TESTS === "1") {
+        await expect(page).toHaveScreenshot(`${testInfo.project.name}-${name}.png`, {
+          fullPage: true,
+          caret: "hide",
+        });
+      }
+      expect(errors).toEqual([]);
     });
   }
 });

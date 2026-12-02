@@ -1,8 +1,9 @@
-import { Button } from "@heroui/react";
+import { Button, Label, NumberField, Switch } from "@heroui/react";
 import { createFileRoute } from "@tanstack/react-router";
 import { SettingsPageHeader, SettingsRow, SettingsSection } from "@/components/settings-layout";
 import { APP_LOCALES, useAppLocale } from "@/lib/locale";
 import { useTheme } from "@/lib/theme";
+import { usePreferences, useUpdatePreferences } from "@/lib/preferences";
 import MoonIcon from "~icons/gravity-ui/moon";
 import SunIcon from "~icons/gravity-ui/sun";
 
@@ -13,6 +14,8 @@ export const Route = createFileRoute("/_settings/settings/appearance")({
 function AppearanceSettings() {
   const { theme, setTheme } = useTheme();
   const { locale, setLocale, t } = useAppLocale();
+  const files = usePreferences()?.files;
+  const { mutate: updatePreferences } = useUpdatePreferences();
   return (
     <div className="space-y-6">
       <SettingsPageHeader title={t("appearance.title")} description={t("appearance.description")} />
@@ -64,6 +67,51 @@ function AppearanceSettings() {
               </Button>
             ))}
           </div>
+        </SettingsRow>
+      </SettingsSection>
+      <SettingsSection
+        title={t("appearance.thumbnailsTitle")}
+        description={t("appearance.thumbnailsDescription")}
+      >
+        <SettingsRow label={t("appearance.thumbnailsLabel")}>
+          <Switch
+            aria-label={t("appearance.thumbnailsLabel")}
+            isSelected={files?.thumbnails ?? true}
+            onChange={(thumbnails) => updatePreferences({ files: { thumbnails } })}
+          >
+            <Switch.Content>
+              <Switch.Control>
+                <Switch.Thumb />
+              </Switch.Control>
+              <Label>{t("appearance.thumbnailsLabel")}</Label>
+            </Switch.Content>
+          </Switch>
+        </SettingsRow>
+        <SettingsRow
+          label={t("appearance.thumbnailWidth")}
+          description={t("appearance.thumbnailWidthHint")}
+        >
+          <NumberField
+            value={files?.thumbnailWidth ?? 208}
+            minValue={64}
+            maxValue={1024}
+            step={16}
+            isDisabled={files?.thumbnails === false}
+            onChange={(value) => {
+              if (value != null && Number.isFinite(value)) {
+                updatePreferences({
+                  files: { thumbnailWidth: Math.max(64, Math.min(1024, Math.round(value))) },
+                });
+              }
+            }}
+          >
+            <Label className="sr-only">{t("appearance.thumbnailWidth")}</Label>
+            <NumberField.Group>
+              <NumberField.DecrementButton />
+              <NumberField.Input />
+              <NumberField.IncrementButton />
+            </NumberField.Group>
+          </NumberField>
         </SettingsRow>
       </SettingsSection>
     </div>

@@ -2,6 +2,8 @@ node_modules/
 .direnv/
 dist/
 test-results/
+playwright-report/
+ui/e2e/*-snapshots/
 .env
 .env.*
 bin/

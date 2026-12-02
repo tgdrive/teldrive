@@ -752,7 +752,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Stream complete or partial file content. The filename path segment gives command-line clients a useful output name. */
+        /** @description Stream original content or, with w or h, return a WebP image fitted without cropping or upscaling. The omitted dimension is capped at 2048. Resizing requires authentication and cannot be combined with range or attachment requests. */
         get: operations["downloadFile"];
         put?: never;
         post?: never;
@@ -770,7 +770,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Stream file content using the legacy URL without a filename segment. */
+        /** @description Stream or resize file content using the legacy URL without a filename segment. */
         get: operations["downloadFileLegacy"];
         put?: never;
         post?: never;
@@ -1704,6 +1704,13 @@ export interface components {
         FileBrowserPreferences: {
             sort: components["schemas"]["FileBrowserSort"];
             order: components["schemas"]["SortOrder"];
+            /** @description Show image thumbnails in grid view. Enabled by default. */
+            thumbnails: boolean;
+            /**
+             * Format: int32
+             * @description Standard-density image width; high-DPI images use twice this width. Default 208.
+             */
+            thumbnailWidth: number;
         };
         /** @enum {string} */
         ThemePreference: "system" | "light" | "dark";
@@ -1775,6 +1782,9 @@ export interface components {
         FileBrowserPreferencesUpdate: {
             sort?: components["schemas"]["FileBrowserSort"];
             order?: components["schemas"]["SortOrder"];
+            thumbnails?: boolean;
+            /** Format: int32 */
+            thumbnailWidth?: number;
         };
         AppearancePreferencesUpdate: {
             theme?: components["schemas"]["ThemePreference"];
@@ -2539,6 +2549,12 @@ export interface components {
         "FileContentRequestOptions.download": "1";
         /** @description Alias for download=1. */
         "FileContentRequestOptions.d": "1";
+        /** @description WebP quality (1–100, default 85); requires w or h. */
+        "ImageResizeOptions.q": number;
+        /** @description Fit an image within this width in pixels (1–2048). */
+        "ImageResizeOptions.w": number;
+        /** @description Fit an image within this height in pixels (1–2048). */
+        "ImageResizeOptions.h": number;
         "UploadPartHeaders.contentLength": number;
         /** @description BLAKE3 checksum of the plaintext part. */
         "UploadPartHeaders.checksum": components["schemas"]["Checksum"];
@@ -5118,6 +5134,12 @@ export interface operations {
                 download?: components["parameters"]["FileContentRequestOptions.download"];
                 /** @description Alias for download=1. */
                 d?: components["parameters"]["FileContentRequestOptions.d"];
+                /** @description WebP quality (1–100, default 85); requires w or h. */
+                q?: components["parameters"]["ImageResizeOptions.q"];
+                /** @description Fit an image within this width in pixels (1–2048). */
+                w?: components["parameters"]["ImageResizeOptions.w"];
+                /** @description Fit an image within this height in pixels (1–2048). */
+                h?: components["parameters"]["ImageResizeOptions.h"];
             };
             header?: {
                 Range?: components["parameters"]["FileContentRequestOptions.range"];
@@ -5135,7 +5157,7 @@ export interface operations {
             200: {
                 headers: {
                     "Content-Length": number;
-                    "Accept-Ranges": "bytes";
+                    "Accept-Ranges": "bytes" | "none";
                     Etag: components["schemas"]["ETag"];
                     "Last-Modified": string;
                     "Content-Disposition": string;
@@ -5167,6 +5189,15 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description The server could not understand the request due to invalid syntax. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Access is unauthorized. */
             401: {
                 headers: {
@@ -5178,6 +5209,24 @@ export interface operations {
             };
             /** @description The server cannot find the requested resource. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Client error */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Client error */
+            415: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5265,6 +5314,12 @@ export interface operations {
                 download?: components["parameters"]["FileContentRequestOptions.download"];
                 /** @description Alias for download=1. */
                 d?: components["parameters"]["FileContentRequestOptions.d"];
+                /** @description WebP quality (1–100, default 85); requires w or h. */
+                q?: components["parameters"]["ImageResizeOptions.q"];
+                /** @description Fit an image within this width in pixels (1–2048). */
+                w?: components["parameters"]["ImageResizeOptions.w"];
+                /** @description Fit an image within this height in pixels (1–2048). */
+                h?: components["parameters"]["ImageResizeOptions.h"];
             };
             header?: {
                 Range?: components["parameters"]["FileContentRequestOptions.range"];
@@ -5281,7 +5336,7 @@ export interface operations {
             200: {
                 headers: {
                     "Content-Length": number;
-                    "Accept-Ranges": "bytes";
+                    "Accept-Ranges": "bytes" | "none";
                     Etag: components["schemas"]["ETag"];
                     "Last-Modified": string;
                     "Content-Disposition": string;
@@ -5313,6 +5368,15 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description The server could not understand the request due to invalid syntax. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Access is unauthorized. */
             401: {
                 headers: {
@@ -5324,6 +5388,24 @@ export interface operations {
             };
             /** @description The server cannot find the requested resource. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Client error */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Client error */
+            415: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7048,7 +7130,7 @@ export interface operations {
             200: {
                 headers: {
                     "Content-Length": number;
-                    "Accept-Ranges": "bytes";
+                    "Accept-Ranges": "bytes" | "none";
                     Etag: components["schemas"]["ETag"];
                     "Last-Modified": string;
                     "Content-Disposition": string;
@@ -7239,7 +7321,7 @@ export interface operations {
             200: {
                 headers: {
                     "Content-Length": number;
-                    "Accept-Ranges": "bytes";
+                    "Accept-Ranges": "bytes" | "none";
                     Etag: components["schemas"]["ETag"];
                     "Last-Modified": string;
                     "Content-Disposition": string;
@@ -7429,7 +7511,7 @@ export interface operations {
             200: {
                 headers: {
                     "Content-Length": number;
-                    "Accept-Ranges": "bytes";
+                    "Accept-Ranges": "bytes" | "none";
                     Etag: components["schemas"]["ETag"];
                     "Last-Modified": string;
                     "Content-Disposition": string;
@@ -7618,7 +7700,7 @@ export interface operations {
             200: {
                 headers: {
                     "Content-Length": number;
-                    "Accept-Ranges": "bytes";
+                    "Accept-Ranges": "bytes" | "none";
                     Etag: components["schemas"]["ETag"];
                     "Last-Modified": string;
                     "Content-Disposition": string;

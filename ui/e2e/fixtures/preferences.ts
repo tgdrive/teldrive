@@ -12,7 +12,12 @@ export type Preferences = {
     concurrency: number;
     preferredPartSize: number;
   };
-  files: { sort: "name" | "updatedAt" | "size"; order: "asc" | "desc" };
+  files: {
+    sort: "name" | "updatedAt" | "size";
+    order: "asc" | "desc";
+    thumbnails: boolean;
+    thumbnailWidth: number;
+  };
   appearance: {
     theme: "system" | "light" | "dark";
     locale?: string;
@@ -46,7 +51,7 @@ function defaultPreferences(): Preferences {
       concurrency: 3,
       preferredPartSize: 512 * MiB,
     },
-    files: { sort: "name", order: "asc" },
+    files: { sort: "name", order: "asc", thumbnails: true, thumbnailWidth: 208 },
     appearance: { theme: "system", embeddedTracks: false, embeddedTracksOnShares: false },
   };
 }

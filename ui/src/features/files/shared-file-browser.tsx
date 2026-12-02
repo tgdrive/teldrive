@@ -266,6 +266,7 @@ export function SharedFileBrowser({ mode, search, navigate }: SharedFileBrowserP
     <Page className="h-full min-h-0 gap-0 overflow-x-hidden">
       <PageContent className="flex min-h-0 flex-1 overflow-x-hidden">
         <FileBrowser
+          imagePreviews
           files={files}
           path={search.path}
           rootLabel={rootLabel}

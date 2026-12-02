@@ -21,6 +21,8 @@ type PreferencesUpdate struct {
 	UploadPartSize       *int64
 	FileSort             *string
 	FileOrder            *string
+	FileThumbnails       *bool
+	FileThumbnailWidth   *int32
 	Theme                *string
 	Locale               *string
 	// EmbeddedTracks lets the player read the audio tracks and subtitles stored inside files.
@@ -149,6 +151,8 @@ func (u PreferencesUpdate) documentPatch() map[string]any {
 	putPreference(uploads, "preferredPartSize", u.UploadPartSize)
 	putPreference(files, "sort", u.FileSort)
 	putPreference(files, "order", u.FileOrder)
+	putPreference(files, "thumbnails", u.FileThumbnails)
+	putPreference(files, "thumbnailWidth", u.FileThumbnailWidth)
 	putPreference(appearance, "theme", u.Theme)
 	putPreference(appearance, "locale", u.Locale)
 	putPreference(appearance, "embeddedTracks", u.EmbeddedTracks)
@@ -178,6 +182,7 @@ func (u PreferencesUpdate) valid() bool {
 		return false
 	}
 	return (u.UploadConcurrency == nil || (*u.UploadConcurrency >= 1 && *u.UploadConcurrency <= 12)) &&
+		(u.FileThumbnailWidth == nil || (*u.FileThumbnailWidth >= 64 && *u.FileThumbnailWidth <= 1024)) &&
 		(u.UploadPartSize == nil || (*u.UploadPartSize >= preferencePartSizeStep && *u.UploadPartSize <= 2<<30 && *u.UploadPartSize%preferencePartSizeStep == 0)) &&
 		(u.UploadConflictPolicy == nil || *u.UploadConflictPolicy == "fail" || *u.UploadConflictPolicy == "rename" || *u.UploadConflictPolicy == "replace") &&
 		choice(u.FileSort, "name", "updatedAt", "size") && choice(u.FileOrder, "asc", "desc") &&

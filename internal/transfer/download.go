@@ -3,6 +3,7 @@ package transfer
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -77,6 +78,23 @@ type DownloadReader interface {
 	io.ReaderAt
 	io.Seeker
 	io.Closer
+}
+
+// ContentVersion validates encryption access even when a derived image is cached.
+// Include the key identity so rotating a key cannot expose stale plaintext.
+func (d *Downloader) ContentVersion(ctx context.Context, file *sqlcgen.File) (string, error) {
+	version := downloadCacheVersion(file)
+	if !file.Encryption {
+		return version, nil
+	}
+	if d.keys == nil || !file.EncryptionKeyVersion.Valid {
+		return "", ErrEncryptionKey
+	}
+	key, err := d.keys.Key(ctx, file.UserID, file.EncryptionKeyVersion.Int32)
+	if err != nil || key == "" {
+		return "", errors.Join(ErrEncryptionKey, err)
+	}
+	return version + fmt.Sprintf("/%x", sha256.Sum256([]byte(key))), nil
 }
 
 func (d *Downloader) Open(ctx context.Context, request DownloadRequest) (*Download, error) {

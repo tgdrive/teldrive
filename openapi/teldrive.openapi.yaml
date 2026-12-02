@@ -2177,13 +2177,18 @@ paths:
   /v1/files/{fileId}/content/{fileName}:
     get:
       operationId: downloadFile
-      description: Stream complete or partial file content. The filename path segment
-        gives command-line clients a useful output name.
+      description: Stream original content or, with w or h, return a WebP image fitted
+        without cropping or upscaling. The omitted dimension is capped at 2048.
+        Resizing requires authentication and cannot be combined with range or
+        attachment requests.
       parameters:
         - $ref: "#/components/parameters/FileContentRequestOptions.range"
         - $ref: "#/components/parameters/FileContentRequestOptions.ifNoneMatch"
         - $ref: "#/components/parameters/FileContentRequestOptions.download"
         - $ref: "#/components/parameters/FileContentRequestOptions.d"
+        - $ref: "#/components/parameters/ImageResizeOptions.q"
+        - $ref: "#/components/parameters/ImageResizeOptions.w"
+        - $ref: "#/components/parameters/ImageResizeOptions.h"
         - name: fileId
           in: path
           required: true
@@ -2209,6 +2214,7 @@ paths:
                 type: string
                 enum:
                   - bytes
+                  - none
             Etag:
               required: true
               schema:
@@ -2268,6 +2274,12 @@ paths:
         "304":
           description: The client has made a conditional request and the resource has not
             been modified.
+        "400":
+          description: The server could not understand the request due to invalid syntax.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
         "401":
           description: Access is unauthorized.
           content:
@@ -2276,6 +2288,18 @@ paths:
                 $ref: "#/components/schemas/ErrorEnvelope"
         "404":
           description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "413":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "415":
+          description: Client error
           content:
             application/json:
               schema:
@@ -2367,12 +2391,16 @@ paths:
   /v1/files/{fileId}/content:
     get:
       operationId: downloadFileLegacy
-      description: Stream file content using the legacy URL without a filename segment.
+      description: Stream or resize file content using the legacy URL without a
+        filename segment.
       parameters:
         - $ref: "#/components/parameters/FileContentRequestOptions.range"
         - $ref: "#/components/parameters/FileContentRequestOptions.ifNoneMatch"
         - $ref: "#/components/parameters/FileContentRequestOptions.download"
         - $ref: "#/components/parameters/FileContentRequestOptions.d"
+        - $ref: "#/components/parameters/ImageResizeOptions.q"
+        - $ref: "#/components/parameters/ImageResizeOptions.w"
+        - $ref: "#/components/parameters/ImageResizeOptions.h"
         - name: fileId
           in: path
           required: true
@@ -2393,6 +2421,7 @@ paths:
                 type: string
                 enum:
                   - bytes
+                  - none
             Etag:
               required: true
               schema:
@@ -2452,6 +2481,12 @@ paths:
         "304":
           description: The client has made a conditional request and the resource has not
             been modified.
+        "400":
+          description: The server could not understand the request due to invalid syntax.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
         "401":
           description: Access is unauthorized.
           content:
@@ -2460,6 +2495,18 @@ paths:
                 $ref: "#/components/schemas/ErrorEnvelope"
         "404":
           description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "413":
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "415":
+          description: Client error
           content:
             application/json:
               schema:
@@ -3983,6 +4030,7 @@ paths:
                 type: string
                 enum:
                   - bytes
+                  - none
             Etag:
               required: true
               schema:
@@ -4199,6 +4247,7 @@ paths:
                 type: string
                 enum:
                   - bytes
+                  - none
             Etag:
               required: true
               schema:
@@ -4410,6 +4459,7 @@ paths:
                 type: string
                 enum:
                   - bytes
+                  - none
             Etag:
               required: true
               schema:
@@ -4616,6 +4666,7 @@ paths:
                 type: string
                 enum:
                   - bytes
+                  - none
             Etag:
               required: true
               schema:
@@ -6146,6 +6197,39 @@ components:
         enum:
           - "1"
       explode: false
+    ImageResizeOptions.q:
+      name: q
+      in: query
+      required: false
+      description: WebP quality (1–100, default 85); requires w or h.
+      schema:
+        type: integer
+        format: int32
+        minimum: 1
+        maximum: 100
+      explode: false
+    ImageResizeOptions.w:
+      name: w
+      in: query
+      required: false
+      description: Fit an image within this width in pixels (1–2048).
+      schema:
+        type: integer
+        format: int32
+        minimum: 1
+        maximum: 2048
+      explode: false
+    ImageResizeOptions.h:
+      name: h
+      in: query
+      required: false
+      description: Fit an image within this height in pixels (1–2048).
+      schema:
+        type: integer
+        format: int32
+        minimum: 1
+        maximum: 2048
+      explode: false
     UploadPartHeaders.contentLength:
       name: Content-Length
       in: header
@@ -6459,11 +6543,23 @@ components:
       required:
         - sort
         - order
+        - thumbnails
+        - thumbnailWidth
       properties:
         sort:
           $ref: "#/components/schemas/FileBrowserSort"
         order:
           $ref: "#/components/schemas/SortOrder"
+        thumbnails:
+          type: boolean
+          description: Show image thumbnails in grid view. Enabled by default.
+        thumbnailWidth:
+          type: integer
+          format: int32
+          minimum: 64
+          maximum: 1024
+          description: Standard-density image width; high-DPI images use twice this width.
+            Default 208.
     ThemePreference:
       type: string
       enum:
@@ -6634,6 +6730,13 @@ components:
           $ref: "#/components/schemas/FileBrowserSort"
         order:
           $ref: "#/components/schemas/SortOrder"
+        thumbnails:
+          type: boolean
+        thumbnailWidth:
+          type: integer
+          format: int32
+          minimum: 64
+          maximum: 1024
     AppearancePreferencesUpdate:
       type: object
       properties:

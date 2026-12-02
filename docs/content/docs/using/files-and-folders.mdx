@@ -5,6 +5,33 @@ description: Manage files and folders in the Teldrive web UI.
 
 The **Files** page supports list/grid views, multi-selection, uploads, copy/move, rename, sharing, downloads, and Trash.
 
+## Image previews
+
+Grid view displays image previews for JPEG, PNG, WebP, and HEIC/HEIF files, including encrypted uploads. Previews load near the visible area without changing tile sizes. List view keeps file icons. Unsupported, corrupt, or oversized images keep their icons; the original file is not modified. Public share pages do not request these previews.
+
+In **Settings → Appearance → Image thumbnails**, turn previews off or adjust their width from 64 to 1024 pixels. These preferences are saved to your account and applied immediately. Thumbnails are enabled by default at 208 pixels wide; high-DPI screens request twice the chosen width. Requests specify width only, preserving the image's aspect ratio. Changing resolution does not change grid tile dimensions.
+
+Previews are generated inside Teldrive using gimg; no external image proxy is required. The private disk cache defaults to `~/.teldrive/cache/images`, with a 512 MB size target and a seven-day lifetime:
+
+```toml
+[cache.images]
+directory = "~/.teldrive/cache/images"
+max-size = "512MB"
+max-age = "168h"
+```
+
+Set `directory = ""` to disable disk persistence. Use a private, separate directory for each Teldrive process. The cache contains decoded-and-resized images even when the originals are encrypted; protect its directory and storage accordingly. Cleanup runs every minute, so the size target is not a hard disk quota.
+
+Authenticated clients can resize images through the existing content URL:
+
+```text
+/api/v1/files/{fileId}/content/{fileName}?w=416&h=288&q=80
+```
+
+`w` and `h` accept 1–2048 pixels. Supply at least one; an omitted dimension is capped at 2048 pixels. Images fit within the requested box without cropping or upscaling. `q` accepts 1–100 and defaults to 85. Output is WebP, with orientation applied and transparency preserved. Different dimensions or qualities are cached separately. Without resize parameters, the original download behavior is unchanged.
+
+Resize requests cannot use `Range`, `download`, or `d`. They require authentication even when `security.public-file-content` is enabled. Access and encryption keys are checked before cache hits and conditional responses. Inputs are limited to 32 MiB and 24 million pixels; failed previews fall back to icons.
+
 ## Selection
 
 Single-click selects. Open folders explicitly or by double-clicking so selection does not trigger navigation.

@@ -4943,8 +4943,9 @@ func (s *Server) handleDiscoverChannelsRequest(args [0]string, argsEscaped bool,
 
 // handleDownloadFileRequest handles downloadFile operation.
 //
-// Stream complete or partial file content. The filename path segment gives command-line clients a
-// useful output name.
+// Stream original content or, with w or h, return a WebP image fitted without cropping or upscaling.
+// The omitted dimension is capped at 2048. Resizing requires authentication and cannot be combined
+// with range or attachment requests.
 //
 // GET /v1/files/{fileId}/content/{fileName}
 func (s *Server) handleDownloadFileRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -5077,6 +5078,18 @@ func (s *Server) handleDownloadFileRequest(args [2]string, argsEscaped bool, w h
 					In:   "query",
 				}: params.D,
 				{
+					Name: "q",
+					In:   "query",
+				}: params.Q,
+				{
+					Name: "w",
+					In:   "query",
+				}: params.W,
+				{
+					Name: "h",
+					In:   "query",
+				}: params.H,
+				{
 					Name: "fileId",
 					In:   "path",
 				}: params.FileId,
@@ -5118,7 +5131,7 @@ func (s *Server) handleDownloadFileRequest(args [2]string, argsEscaped bool, w h
 
 // handleDownloadFileLegacyRequest handles downloadFileLegacy operation.
 //
-// Stream file content using the legacy URL without a filename segment.
+// Stream or resize file content using the legacy URL without a filename segment.
 //
 // GET /v1/files/{fileId}/content
 func (s *Server) handleDownloadFileLegacyRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -5250,6 +5263,18 @@ func (s *Server) handleDownloadFileLegacyRequest(args [1]string, argsEscaped boo
 					Name: "d",
 					In:   "query",
 				}: params.D,
+				{
+					Name: "q",
+					In:   "query",
+				}: params.Q,
+				{
+					Name: "w",
+					In:   "query",
+				}: params.W,
+				{
+					Name: "h",
+					In:   "query",
+				}: params.H,
 				{
 					Name: "fileId",
 					In:   "path",

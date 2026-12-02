@@ -42,12 +42,16 @@ func (h *RawHandler) DownloadFile(ctx context.Context, params gen.DownloadFilePa
 	if err != nil {
 		return mapServiceError(err)
 	}
+	if params.W.IsSet() || params.H.IsSet() || params.Q.IsSet() {
+		return h.resizeImage(ctx, w, fileID, file, params)
+	}
 	return h.streamFile(ctx, w, file.UserID, fileID, file, params.Range, params.IfNoneMatch, params.Download.IsSet() || params.D.IsSet())
 }
 
 func (h *RawHandler) DownloadFileLegacy(ctx context.Context, params gen.DownloadFileLegacyParams, w http.ResponseWriter) error {
 	return h.DownloadFile(ctx, gen.DownloadFileParams{
 		Range: params.Range, IfNoneMatch: params.IfNoneMatch, Download: params.Download, D: params.D, FileId: params.FileId,
+		W: params.W, H: params.H, Q: params.Q,
 	}, w)
 }
 

@@ -37,6 +37,12 @@ Defaults are runtime values, not production recommendations.
 
 <ConfigOption name={"cache.disk.shard-depth"} flag={"--cache-disk-shard-depth"} env={"TELDRIVE_CACHE_DISK_SHARD_DEPTH"} defaultValue={"1"} description={"Number of two-character hash directories in the disk cache"} />
 
+<ConfigOption name={"cache.images.directory"} flag={"--cache-images-directory"} env={"TELDRIVE_CACHE_IMAGES_DIRECTORY"} defaultValue={"~/.teldrive/cache/images"} description={"Private disk cache for resized images; empty disables persistence. Use a separate directory per Teldrive process"} />
+
+<ConfigOption name={"cache.images.max-age"} flag={"--cache-images-max-age"} env={"TELDRIVE_CACHE_IMAGES_MAX_AGE"} defaultValue={"168h0m0s"} description={"Maximum age of a cached resized image"} />
+
+<ConfigOption name={"cache.images.max-size"} flag={"--cache-images-max-size"} env={"TELDRIVE_CACHE_IMAGES_MAX_SIZE"} defaultValue={"512MB"} description={"Maximum disk cache size for resized images"} />
+
 <ConfigOption name={"cache.memory.size"} flag={"--cache-memory-size"} env={"TELDRIVE_CACHE_MEMORY_SIZE"} defaultValue={"5MB"} description={"Global Ristretto memory cache size (e.g., 5MB, 10MB)"} />
 
 ## Database

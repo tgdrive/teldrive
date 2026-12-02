@@ -263,6 +263,26 @@ model FileContentRequestOptions {
   d?: "1";
 }
 
+model ImageResizeOptions {
+  /** WebP quality (1–100, default 85); requires w or h. */
+  @query
+  @minValue(1)
+  @maxValue(100)
+  q?: int32;
+
+  /** Fit an image within this width in pixels (1–2048). */
+  @query
+  @minValue(1)
+  @maxValue(2048)
+  w?: int32;
+
+  /** Fit an image within this height in pixels (1–2048). */
+  @query
+  @minValue(1)
+  @maxValue(2048)
+  h?: int32;
+}
+
 model FileContentResponse {
   @statusCode
   statusCode: 200;
@@ -271,7 +291,7 @@ model FileContentResponse {
   contentLength: int64;
 
   @header("Accept-Ranges")
-  acceptRanges: "bytes";
+  acceptRanges: "bytes" | "none";
 
   @header("Etag")
   ETag: ETag;
@@ -456,20 +476,24 @@ namespace Files {
   @operationId("cleanTrash")
   op cleanTrash(): EmptyResponse<204> | ErrorResponse<401>;
 
-  /** Stream complete or partial file content. The filename path segment gives command-line clients a useful output name. */
+  /** Stream original content or, with w or h, return a WebP image fitted without cropping or upscaling. The omitted dimension is capped at 2048. Resizing requires authentication and cannot be combined with range or attachment requests. */
   @get
   @route("/{fileId}/content/{fileName}")
   @operationId("downloadFile")
   op download(
     ...FileContentRequestOptions,
+    ...ImageResizeOptions,
     @path fileId: Uuid,
     @path fileName: string,
   ):
     | FileContentResponse
     | FilePartialContentResponse
     | EmptyResponse<304>
+    | ErrorResponse<400>
     | ErrorResponse<401>
     | ErrorResponse<404>
+    | ErrorResponse<413>
+    | ErrorResponse<415>
     | ErrorResponse<416>
     | ErrorResponse<429>
     | ErrorResponse<503>;
@@ -483,16 +507,19 @@ namespace Files {
     | ErrorResponse<401>
     | ErrorResponse<404>;
 
-  /** Stream file content using the legacy URL without a filename segment. */
+  /** Stream or resize file content using the legacy URL without a filename segment. */
   @get
   @route("/{fileId}/content")
   @operationId("downloadFileLegacy")
-  op downloadLegacy(...FileContentRequestOptions, @path fileId: Uuid):
+  op downloadLegacy(...FileContentRequestOptions, ...ImageResizeOptions, @path fileId: Uuid):
     | FileContentResponse
     | FilePartialContentResponse
     | EmptyResponse<304>
+    | ErrorResponse<400>
     | ErrorResponse<401>
     | ErrorResponse<404>
+    | ErrorResponse<413>
+    | ErrorResponse<415>
     | ErrorResponse<416>
     | ErrorResponse<429>
     | ErrorResponse<503>;

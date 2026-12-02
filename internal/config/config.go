@@ -120,6 +120,13 @@ type MemoryCache struct {
 type Cache struct {
 	Memory MemoryCache `koanf:"memory"`
 	Disk   DiskCache   `koanf:"disk"`
+	Images ImageCache  `koanf:"images"`
+}
+
+type ImageCache struct {
+	Directory string        `koanf:"directory" default:"~/.teldrive/cache/images" description:"Private disk cache for resized images; empty disables persistence. Use a separate directory per Teldrive process"`
+	MaxSize   size.Size     `koanf:"max-size" default:"512MB" validate:"gt=0" description:"Maximum disk cache size for resized images"`
+	MaxAge    time.Duration `koanf:"max-age" default:"168h" validate:"gt=0" description:"Maximum age of a cached resized image"`
 }
 
 type DiskCache struct {

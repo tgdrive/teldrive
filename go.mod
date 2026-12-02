@@ -1,11 +1,13 @@
 module github.com/tgdrive/teldrive/v2
 
-go 1.26.0
+go 1.26.4
 
 require (
 	github.com/cenkalti/backoff/v4 v4.3.0
 	github.com/dgraph-io/ristretto/v2 v2.4.2
+	github.com/divyam234/gimg v0.0.0-20261107135025-44488fe2b899
 	github.com/divyam234/riverpro v0.0.0-20261120052308-12d9cba31642
+	github.com/gen2brain/vpx v0.2.1
 	github.com/go-chi/chi/v5 v5.5.0
 	github.com/go-faster/errors v0.8.0
 	github.com/go-faster/jx v1.2.0
@@ -50,6 +52,9 @@ require (
 	github.com/fatih/color v1.19.0 // indirect
 	github.com/fsnotify/fsnotify v1.10.1 // indirect
 	github.com/gabriel-vasile/mimetype v1.4.16 // indirect
+	github.com/gen2brain/h265 v0.2.4 // indirect
+	github.com/gen2brain/jpegn v0.6.2 // indirect
+	github.com/gen2brain/pngn v0.1.3 // indirect
 	github.com/ghodss/yaml v1.0.0 // indirect
 	github.com/go-faster/xor v1.0.0 // indirect
 	github.com/go-faster/yaml v0.4.6 // indirect

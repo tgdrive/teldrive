@@ -24,8 +24,10 @@ type UploadPreferences struct {
 }
 
 type FilePreferences struct {
-	Sort  string `json:"sort"`
-	Order string `json:"order"`
+	Sort           string `json:"sort"`
+	Order          string `json:"order"`
+	Thumbnails     bool   `json:"thumbnails"`
+	ThumbnailWidth int32  `json:"thumbnailWidth"`
 }
 
 type AppearancePreferences struct {
@@ -54,7 +56,7 @@ type CaptionPreferences struct {
 func defaultPreferences() Preferences {
 	return Preferences{
 		Uploads:    UploadPreferences{ConflictPolicy: "rename", Concurrency: 3, PreferredPartSize: 512 << 20},
-		Files:      FilePreferences{Sort: "name", Order: "asc"},
+		Files:      FilePreferences{Sort: "name", Order: "asc", Thumbnails: true, ThumbnailWidth: 208},
 		Appearance: AppearancePreferences{Theme: "system"},
 		Captions:   CaptionPreferences{FontSize: "medium", FontScale: 100, FontFamily: "sans", TextColor: "#ffffff", TextOpacity: 1, BackgroundColor: "#000000", BackgroundOpacity: .75, EdgeStyle: "shadow", EdgeColor: "#000000", LineHeight: 1.35},
 	}

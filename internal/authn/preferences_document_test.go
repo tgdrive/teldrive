@@ -44,3 +44,26 @@ func TestCaptionPreferencesValidateRanges(t *testing.T) {
 		t.Fatal("zero-valued settings must be preserved")
 	}
 }
+
+func TestThumbnailPreferencesDefaultAndExplicitFalse(t *testing.T) {
+	for _, document := range []string{`{}`, `{"files":{"sort":"size"}}`} {
+		prefs, err := decodePreferences(&sqlcgen.UserPreference{Preferences: []byte(document)})
+		if err != nil || !prefs.Files.Thumbnails || prefs.Files.ThumbnailWidth != 208 {
+			t.Fatalf("old document=%s prefs=%+v err=%v", document, prefs, err)
+		}
+	}
+	prefs, err := decodePreferences(&sqlcgen.UserPreference{Preferences: []byte(`{"files":{"thumbnails":false,"thumbnailWidth":320}}`)})
+	if err != nil || prefs.Files.Thumbnails || prefs.Files.ThumbnailWidth != 320 {
+		t.Fatalf("explicit preferences=%+v err=%v", prefs, err)
+	}
+	for _, width := range []int32{63, 1025} {
+		if (PreferencesUpdate{FileThumbnailWidth: &width}).valid() {
+			t.Fatalf("accepted invalid width %d", width)
+		}
+	}
+	for _, width := range []int32{64, 1024} {
+		if !(PreferencesUpdate{FileThumbnailWidth: &width}).valid() {
+			t.Fatalf("rejected boundary width %d", width)
+		}
+	}
+}
