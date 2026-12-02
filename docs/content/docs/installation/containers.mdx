@@ -48,6 +48,21 @@ With `docker run`, add:
 
 The file must be readable by the container's nonroot user (UID/GID `65532:65532`). Keep it protected on the host because it may contain credentials.
 
+Official images use `/var/cache/teldrive/images` for resized images, separate from configuration. This directory is pre-created with ownership `65532:65532`, so read-only config mounts do not prevent cache initialization. To preserve cached images across container replacement, add a named volume:
+
+```yaml
+services:
+  teldrive:
+    volumes:
+      - image-cache:/var/cache/teldrive/images
+volumes:
+  image-cache:
+```
+
+For bind mounts, ensure the host cache directory is writable by UID/GID `65532:65532`. A read-only container filesystem also requires a writable volume at the cache path.
+
+The image sets `TELDRIVE_CACHE_IMAGES_DIRECTORY=/var/cache/teldrive/images`. To change this location, override that environment variable; it takes precedence over `cache.images.directory` in the config file.
+
 No `--config` flag is needed for this path. `TELDRIVE_*` environment variables override values in the file, including those in the generated Compose configuration. See [Configuration overview](/configuration/overview) for supported formats and precedence.
 
 ## Pin releases

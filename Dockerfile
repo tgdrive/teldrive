@@ -17,11 +17,14 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 COPY --from=ui-build /src/ui/dist ./ui/dist
+RUN mkdir -p /out/cache/images
 RUN CGO_ENABLED=0 go build -trimpath \
     -ldflags "-s -w -X main.version=${VERSION} -X main.commit=${COMMIT} -X main.date=${BUILD_DATE}" \
     -o /out/teldrive ./cmd/teldrive
 
 FROM gcr.io/distroless/static-debian12:nonroot
+COPY --from=build --chown=65532:65532 /out/cache/ /var/cache/teldrive/
+ENV TELDRIVE_CACHE_IMAGES_DIRECTORY=/var/cache/teldrive/images
 COPY --from=build /out/teldrive /usr/bin/teldrive
 EXPOSE 8080
 USER nonroot:nonroot
