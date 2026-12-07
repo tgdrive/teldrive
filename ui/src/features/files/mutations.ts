@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { $api } from "@/api/client";
-import type { FileEntry, NameConflictPolicy } from "@/api/types";
+import type { FileEntry, MoveConflictPolicy, NameConflictPolicy } from "@/api/types";
 import { newIdempotencyKey } from "@/features/shared/idempotency";
 
 export function useFileActions() {
@@ -51,7 +51,7 @@ export function useFileActions() {
   async function move(
     file: FileEntry,
     parentId?: string,
-    conflictPolicy: NameConflictPolicy = "fail",
+    conflictPolicy: MoveConflictPolicy = "fail",
   ) {
     const result = await moveMutation.mutateAsync({
       params: {
@@ -136,7 +136,7 @@ export function useFileActions() {
   async function bulkMove(
     fileIds: string[],
     parentId?: string,
-    conflictPolicy: NameConflictPolicy = "fail",
+    conflictPolicy: MoveConflictPolicy = "fail",
   ) {
     const result = await bulkMoveMutation.mutateAsync({
       params: { header: { "Idempotency-Key": newIdempotencyKey() } },

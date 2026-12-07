@@ -1992,10 +1992,15 @@ export interface components {
             /** Format: date-time */
             modTime?: string;
         };
+        /**
+         * @description Move conflicts are resolved consistently throughout a folder merge.
+         * @enum {string}
+         */
+        MoveConflictPolicy: "fail" | "replace" | "rename" | "skip";
         FileMoveRequest: {
             parentId?: components["schemas"]["Uuid"];
             /** @default fail */
-            conflictPolicy: components["schemas"]["NameConflictPolicy"];
+            conflictPolicy: components["schemas"]["MoveConflictPolicy"];
         };
         /** Format: uri */
         Uri: string;
@@ -2041,7 +2046,7 @@ export interface components {
             fileIds: components["schemas"]["Uuid"][];
             parentId?: components["schemas"]["Uuid"];
             /** @default fail */
-            conflictPolicy: components["schemas"]["NameConflictPolicy"];
+            conflictPolicy: components["schemas"]["MoveConflictPolicy"];
         };
         FileBulkTrashRequest: {
             fileIds: components["schemas"]["Uuid"][];

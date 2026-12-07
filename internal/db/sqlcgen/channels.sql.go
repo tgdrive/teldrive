@@ -174,6 +174,33 @@ func (q *Queries) DeleteChannel(ctx context.Context, arg DeleteChannelParams) (i
 	return result.RowsAffected(), nil
 }
 
+const disableUnhealthyBot = `-- name: DisableUnhealthyBot :execrows
+UPDATE /* TEMPLATE: schema */bots
+SET enabled = FALSE,
+    consecutive_failures = consecutive_failures + 1,
+    last_error = 'Telegram bot token revoked or account deactivated',
+    retry_after = NULL,
+    updated_at = now()
+WHERE user_id = $1
+  AND bot_id = $2
+  AND enabled
+  AND token_ciphertext = $3
+`
+
+type DisableUnhealthyBotParams struct {
+	UserID          int64  `json:"user_id"`
+	BotID           int64  `json:"bot_id"`
+	TokenCiphertext []byte `json:"token_ciphertext"`
+}
+
+func (q *Queries) DisableUnhealthyBot(ctx context.Context, arg DisableUnhealthyBotParams) (int64, error) {
+	result, err := q.db.Exec(ctx, disableUnhealthyBot, arg.UserID, arg.BotID, arg.TokenCiphertext)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getBot = `-- name: GetBot :one
 SELECT bot_id, user_id, username, token_ciphertext, enabled, session, consecutive_failures, last_error, last_used_at, retry_after, created_at, updated_at
 FROM /* TEMPLATE: schema */bots
@@ -389,6 +416,46 @@ func (q *Queries) ListBots(ctx context.Context, arg ListBotsParams) ([]*Bot, err
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listBotsForHealthCheck = `-- name: ListBotsForHealthCheck :many
+SELECT user_id, bot_id
+FROM /* TEMPLATE: schema */bots
+WHERE enabled
+  AND (user_id, bot_id) > ($1::bigint, $2::bigint)
+ORDER BY user_id, bot_id
+LIMIT $3
+`
+
+type ListBotsForHealthCheckParams struct {
+	AfterUserID int64 `json:"after_user_id"`
+	AfterBotID  int64 `json:"after_bot_id"`
+	PageSize    int32 `json:"page_size"`
+}
+
+type ListBotsForHealthCheckRow struct {
+	UserID int64 `json:"user_id"`
+	BotID  int64 `json:"bot_id"`
+}
+
+func (q *Queries) ListBotsForHealthCheck(ctx context.Context, arg ListBotsForHealthCheckParams) ([]*ListBotsForHealthCheckRow, error) {
+	rows, err := q.db.Query(ctx, listBotsForHealthCheck, arg.AfterUserID, arg.AfterBotID, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []*ListBotsForHealthCheckRow{}
+	for rows.Next() {
+		var i ListBotsForHealthCheckRow
+		if err := rows.Scan(&i.UserID, &i.BotID); err != nil {
 			return nil, err
 		}
 		items = append(items, &i)

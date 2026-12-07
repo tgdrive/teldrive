@@ -7215,6 +7215,14 @@ components:
         modTime:
           type: string
           format: date-time
+    MoveConflictPolicy:
+      type: string
+      enum:
+        - fail
+        - replace
+        - rename
+        - skip
+      description: Move conflicts are resolved consistently throughout a folder merge.
     FileMoveRequest:
       type: object
       properties:
@@ -7222,7 +7230,7 @@ components:
           $ref: "#/components/schemas/Uuid"
         conflictPolicy:
           allOf:
-            - $ref: "#/components/schemas/NameConflictPolicy"
+            - $ref: "#/components/schemas/MoveConflictPolicy"
           default: fail
     Uri:
       type: string
@@ -7320,7 +7328,7 @@ components:
           $ref: "#/components/schemas/Uuid"
         conflictPolicy:
           allOf:
-            - $ref: "#/components/schemas/NameConflictPolicy"
+            - $ref: "#/components/schemas/MoveConflictPolicy"
           default: fail
     FileBulkTrashRequest:
       type: object

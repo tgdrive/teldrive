@@ -274,3 +274,23 @@ SET enabled = FALSE,
     updated_at = now()
 WHERE user_id = sqlc.arg(user_id)
   AND bot_id = sqlc.arg(bot_id);
+
+-- name: ListBotsForHealthCheck :many
+SELECT user_id, bot_id
+FROM /* TEMPLATE: schema */bots
+WHERE enabled
+  AND (user_id, bot_id) > (sqlc.arg(after_user_id)::bigint, sqlc.arg(after_bot_id)::bigint)
+ORDER BY user_id, bot_id
+LIMIT sqlc.arg(page_size);
+
+-- name: DisableUnhealthyBot :execrows
+UPDATE /* TEMPLATE: schema */bots
+SET enabled = FALSE,
+    consecutive_failures = consecutive_failures + 1,
+    last_error = 'Telegram bot token revoked or account deactivated',
+    retry_after = NULL,
+    updated_at = now()
+WHERE user_id = sqlc.arg(user_id)
+  AND bot_id = sqlc.arg(bot_id)
+  AND enabled
+  AND token_ciphertext = sqlc.arg(token_ciphertext);

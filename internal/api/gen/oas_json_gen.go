@@ -10862,6 +10862,8 @@ func (s *FileBulkMoveRequestConflictPolicy) Decode(d *jx.Decoder) error {
 		*s = FileBulkMoveRequestConflictPolicyReplace
 	case FileBulkMoveRequestConflictPolicyRename:
 		*s = FileBulkMoveRequestConflictPolicyRename
+	case FileBulkMoveRequestConflictPolicySkip:
+		*s = FileBulkMoveRequestConflictPolicySkip
 	default:
 		*s = FileBulkMoveRequestConflictPolicy(v)
 	}
@@ -11974,6 +11976,8 @@ func (s *FileMoveRequestConflictPolicy) Decode(d *jx.Decoder) error {
 		*s = FileMoveRequestConflictPolicyReplace
 	case FileMoveRequestConflictPolicyRename:
 		*s = FileMoveRequestConflictPolicyRename
+	case FileMoveRequestConflictPolicySkip:
+		*s = FileMoveRequestConflictPolicySkip
 	default:
 		*s = FileMoveRequestConflictPolicy(v)
 	}

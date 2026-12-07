@@ -35,6 +35,13 @@ Queues can be paused/resumed for maintenance. A paused queue remains queued unti
 
 Use **Settings → Periodic jobs** to create, update, pause, resume, reset, or delete scheduled jobs.
 
+The **Bot health check** runs every 12 hours.
+It checks enabled bots across all users and disables bots with explicitly revoked
+tokens or deactivated/banned accounts. Network errors, timeouts, rate limits, and
+other inconclusive results leave bots enabled. Disabled bots are not automatically
+reactivated; repair them using **Provision all bots** or replace their token.
+The schedule can be changed or paused in **Periodic jobs**.
+
 ## API
 
 Use the [API Reference](/api/) for exact queue/job/periodic-job operations and request schemas.

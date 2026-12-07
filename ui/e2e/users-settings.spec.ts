@@ -168,7 +168,7 @@ test("channel discovery previews all channels and syncs only checked choices", a
   expect(syncRequests).toBe(2);
 });
 
-test("bots can be manually provisioned after migration", async ({ page }) => {
+test("bots can be provisioned together after migration", async ({ page }) => {
   let provisionRequests = 0;
   await page.route("**/api/v1/**", async (route) => {
     const url = new URL(route.request().url());
@@ -189,11 +189,11 @@ test("bots can be manually provisioned after migration", async ({ page }) => {
         json: { items: [{ id: 777, enabled: true, createdAt: "2026-07-22T12:00:00Z" }] },
       });
     }
-    if (url.pathname === "/api/v1/bots/777/provision") {
+    if (url.pathname === "/api/v1/bots/provision") {
       expect(route.request().method()).toBe("POST");
       expect(route.request().headers()["idempotency-key"]).toBeTruthy();
       provisionRequests++;
-      return route.fulfill({ status: 202, json: { jobId: "123" } });
+      return route.fulfill({ status: 202, json: { jobIds: ["123"] } });
     }
     return route.fulfill({ status: 404, json: {} });
   });
@@ -201,19 +201,20 @@ test("bots can be manually provisioned after migration", async ({ page }) => {
   await page.goto("/settings/bots");
   await expect(page.getByRole("button", { name: "Provision all bots", exact: true })).toBeEnabled();
   await expect(page.getByText("Enabled", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Provision bot 777", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Provision bot 777", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Provision all bots", exact: true }).click();
   await expect(page.getByRole("alertdialog")).toBeVisible();
   expect(provisionRequests).toBe(0);
   await page
     .getByRole("alertdialog")
-    .getByRole("button", { name: "Provision bot", exact: true })
+    .getByRole("button", { name: "Provision all bots", exact: true })
     .click();
-  await expect(page.getByText("Bot provisioning queued", { exact: true })).toBeVisible();
+  await expect(page.getByText("1 bot queued for provisioning", { exact: true })).toBeVisible();
   expect(provisionRequests).toBe(1);
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
 });
 
-test("bulk bot provisioning keeps single actions and can retry queue errors", async ({ page }) => {
+test("bulk bot provisioning replaces single actions and can retry queue errors", async ({ page }) => {
   let bulkRequests = 0;
   await page.route("**/api/v1/**", async (route) => {
     const url = new URL(route.request().url());
@@ -257,8 +258,8 @@ test("bulk bot provisioning keeps single actions and can retry queue errors", as
   });
   await installPreferencesApi(page);
   await page.goto("/settings/bots");
-  await expect(page.getByRole("button", { name: "Provision bot 777", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Provision bot 778", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Provision bot 777", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Provision bot 778", exact: true })).toHaveCount(0);
   const configuredBots = page
     .locator('[data-slot="card"]')
     .filter({ has: page.getByText("Configured bots", { exact: true }) });

@@ -626,11 +626,16 @@ export const STRINGS: Record<AppLocale, Record<string, string>> = {
     "manager.linksCopiedMany": "{count} download links copied",
     "manager.linksCopyFailed": "Download links could not be copied",
     "manager.conflictTitle": "Item already exists",
-    "manager.conflictDesc": "The destination already contains an item with the same name.",
+    "manager.conflictDesc":
+      "Folders merge; other files stay unchanged. Replaced files go to Trash.",
     "manager.conflictHint":
-      "Replace the existing item, or keep both by giving the moved item a new name.",
+      "Choose how to handle matching files. Applies to all conflicts.",
     "manager.conflictKeep": "Keep both",
-    "manager.conflictReplace": "Replace",
+    "manager.conflictSkip": "Skip matching files",
+    "manager.skippedMove": "Move completed. Matching files remain at the source.",
+    "manager.conflictSkipHint":
+      "Skipped files stay at the source.",
+    "manager.conflictReplace": "Merge folders / replace files",
     "manager.createIn": "Create a folder inside {path}.",
     "search.noMatch": "No matching files",
     "search.noMatchHint": "Try another name or adjust your filters.",
@@ -891,7 +896,7 @@ export const STRINGS: Record<AppLocale, Record<string, string>> = {
     "bots.addBtn": "Add bots",
     "bots.configured": "Configured bots",
     "bots.configuredDesc":
-      "Healthy enabled bots are used automatically. After migration, use Provision to verify a bot and repair its channel access.",
+      "Healthy enabled bots are used automatically.",
     "bots.provisionAll": "Provision all bots",
     "bots.enabled": "Enabled",
     "bots.disabled": "Disabled",
@@ -1677,10 +1682,17 @@ export const STRINGS: Record<AppLocale, Record<string, string>> = {
     "manager.linksCopiedMany": "{count} enlaces de descarga copiados",
     "manager.linksCopyFailed": "No se pudieron copiar los enlaces de descarga",
     "manager.conflictTitle": "El elemento ya existe",
-    "manager.conflictDesc": "El destino ya contiene un elemento con el mismo nombre.",
-    "manager.conflictHint": "Reemplaza el elemento existente o conserva ambos con un nuevo nombre.",
+    "manager.conflictDesc":
+      "Las carpetas se combinan; los demás archivos no cambian. Los archivos reemplazados van a la papelera.",
+    "manager.conflictHint":
+      "Elige cómo tratar los archivos coincidentes. Se aplica a todos los conflictos.",
     "manager.conflictKeep": "Conservar ambos",
-    "manager.conflictReplace": "Reemplazar",
+    "manager.conflictSkip": "Omitir archivos coincidentes",
+    "manager.skippedMove":
+      "Movimiento completado. Los archivos coincidentes permanecen en el origen.",
+    "manager.conflictSkipHint":
+      "Los archivos omitidos permanecen en el origen.",
+    "manager.conflictReplace": "Combinar carpetas / reemplazar archivos",
     "manager.createIn": "Crea una carpeta dentro de {path}.",
     "search.noMatch": "Sin archivos coincidentes",
     "search.noMatchHint": "Prueba otro nombre o ajusta los filtros.",
@@ -1942,7 +1954,7 @@ export const STRINGS: Record<AppLocale, Record<string, string>> = {
     "bots.addBtn": "Añadir bots",
     "bots.configured": "Bots configurados",
     "bots.configuredDesc":
-      "Los bots sanos activados se usan automáticamente. Tras migrar, usa Aprovisionar para verificar un bot y reparar su acceso.",
+      "Los bots sanos activados se usan automáticamente.",
     "bots.provisionAll": "Aprovisionar todos los bots",
     "bots.enabled": "Activado",
     "bots.disabled": "Desactivado",
@@ -2724,10 +2736,17 @@ export const STRINGS: Record<AppLocale, Record<string, string>> = {
     "manager.linksCopiedMany": "{count} links de download copiados",
     "manager.linksCopyFailed": "Não foi possível copiar os links de download",
     "manager.conflictTitle": "O item já existe",
-    "manager.conflictDesc": "O destino já contém um item com o mesmo nome.",
-    "manager.conflictHint": "Substitua o item existente ou mantenha ambos com um novo nome.",
+    "manager.conflictDesc":
+      "As pastas são mescladas; os demais arquivos não mudam. Arquivos substituídos vão para a lixeira.",
+    "manager.conflictHint":
+      "Escolha como tratar arquivos correspondentes. Vale para todos os conflitos.",
     "manager.conflictKeep": "Manter ambos",
-    "manager.conflictReplace": "Substituir",
+    "manager.conflictSkip": "Ignorar arquivos correspondentes",
+    "manager.skippedMove":
+      "Movimentação concluída. Os arquivos correspondentes permanecem na origem.",
+    "manager.conflictSkipHint":
+      "Arquivos ignorados permanecem na origem.",
+    "manager.conflictReplace": "Mesclar pastas / substituir arquivos",
     "manager.createIn": "Crie uma pasta dentro de {path}.",
     "search.noMatch": "Sem arquivos correspondentes",
     "search.noMatchHint": "Tente outro nome ou ajuste os filtros.",
@@ -2988,7 +3007,7 @@ export const STRINGS: Record<AppLocale, Record<string, string>> = {
     "bots.addBtn": "Adicionar bots",
     "bots.configured": "Bots configurados",
     "bots.configuredDesc":
-      "Bots saudáveis ativados são usados automaticamente. Após migração, use Provisionar para verificar um bot e reparar seu acesso.",
+      "Bots saudáveis ativados são usados automaticamente.",
     "bots.provisionAll": "Provisionar todos os bots",
     "bots.enabled": "Ativado",
     "bots.disabled": "Desativado",
@@ -3770,10 +3789,16 @@ export const STRINGS: Record<AppLocale, Record<string, string>> = {
     "manager.linksCopiedMany": "Ссылок скопировано: {count}",
     "manager.linksCopyFailed": "Не удалось скопировать ссылки",
     "manager.conflictTitle": "Элемент уже существует",
-    "manager.conflictDesc": "В папке назначения уже есть элемент с таким именем.",
-    "manager.conflictHint": "Замените существующий элемент или сохраните оба под новым именем.",
+    "manager.conflictDesc":
+      "Папки объединяются; остальные файлы не меняются. Заменённые файлы попадают в корзину.",
+    "manager.conflictHint":
+      "Выберите действие для одноимённых файлов. Оно применяется ко всем конфликтам.",
     "manager.conflictKeep": "Сохранить оба",
-    "manager.conflictReplace": "Заменить",
+    "manager.conflictSkip": "Пропустить одноимённые файлы",
+    "manager.skippedMove": "Перемещение завершено. Одноимённые файлы остались в исходной папке.",
+    "manager.conflictSkipHint":
+      "Пропущенные файлы остаются в исходной папке.",
+    "manager.conflictReplace": "Объединить папки / заменить файлы",
     "manager.createIn": "Создайте папку внутри {path}.",
     "search.noMatch": "Подходящих файлов нет",
     "search.noMatchHint": "Попробуйте другое имя или измените фильтры.",
@@ -4033,7 +4058,7 @@ export const STRINGS: Record<AppLocale, Record<string, string>> = {
     "bots.addBtn": "Добавить ботов",
     "bots.configured": "Настроенные боты",
     "bots.configuredDesc":
-      "Исправные включённые боты используются автоматически. После миграции используйте «Подготовить» для проверки бота.",
+      "Исправные включённые боты используются автоматически.",
     "bots.provisionAll": "Подготовить всех ботов",
     "bots.enabled": "Включён",
     "bots.disabled": "Выключен",
@@ -4822,11 +4847,16 @@ export const STRINGS: Record<AppLocale, Record<string, string>> = {
     "manager.linksCopiedMany": "{count} liens de téléchargement copiés",
     "manager.linksCopyFailed": "Impossible de copier les liens de téléchargement",
     "manager.conflictTitle": "L’élément existe déjà",
-    "manager.conflictDesc": "La destination contient déjà un élément du même nom.",
+    "manager.conflictDesc":
+      "Les dossiers fusionnent ; les autres fichiers restent inchangés. Les fichiers remplacés vont à la corbeille.",
     "manager.conflictHint":
-      "Remplacez l’élément existant ou conservez les deux sous un nouveau nom.",
+      "Choisissez le traitement des fichiers de même nom. Ce choix s’applique à tous les conflits.",
     "manager.conflictKeep": "Conserver les deux",
-    "manager.conflictReplace": "Remplacer",
+    "manager.conflictSkip": "Ignorer les fichiers de même nom",
+    "manager.skippedMove": "Déplacement terminé. Les fichiers de même nom restent à la source.",
+    "manager.conflictSkipHint":
+      "Les fichiers ignorés restent à la source.",
+    "manager.conflictReplace": "Fusionner les dossiers / remplacer les fichiers",
     "manager.createIn": "Créez un dossier dans {path}.",
     "search.noMatch": "Aucun fichier correspondant",
     "search.noMatchHint": "Essayez un autre nom ou ajustez les filtres.",
@@ -5087,7 +5117,7 @@ export const STRINGS: Record<AppLocale, Record<string, string>> = {
     "bots.addBtn": "Ajouter des bots",
     "bots.configured": "Bots configurés",
     "bots.configuredDesc":
-      "Les bots sains activés sont utilisés automatiquement. Après migration, utilisez Provisionner pour vérifier un bot et réparer son accès.",
+      "Les bots sains activés sont utilisés automatiquement.",
     "bots.provisionAll": "Provisionner tous les bots",
     "bots.enabled": "Activé",
     "bots.disabled": "Désactivé",
@@ -5878,10 +5908,16 @@ export const STRINGS: Record<AppLocale, Record<string, string>> = {
     "manager.linksCopiedMany": "{count} Download-Links kopiert",
     "manager.linksCopyFailed": "Download-Links konnten nicht kopiert werden",
     "manager.conflictTitle": "Element existiert bereits",
-    "manager.conflictDesc": "Der Zielordner enthält bereits ein Element mit demselben Namen.",
-    "manager.conflictHint": "Ersetze das vorhandene Element oder behalte beide unter neuem Namen.",
+    "manager.conflictDesc":
+      "Ordner werden zusammengeführt; andere Dateien bleiben unverändert. Ersetzte Dateien landen im Papierkorb.",
+    "manager.conflictHint":
+      "Wähle die Behandlung gleichnamiger Dateien. Die Auswahl gilt für alle Konflikte.",
     "manager.conflictKeep": "Beide behalten",
-    "manager.conflictReplace": "Ersetzen",
+    "manager.conflictSkip": "Gleichnamige Dateien überspringen",
+    "manager.skippedMove": "Verschieben abgeschlossen. Gleichnamige Dateien bleiben am Quellort.",
+    "manager.conflictSkipHint":
+      "Übersprungene Dateien bleiben am Quellort.",
+    "manager.conflictReplace": "Ordner zusammenführen / Dateien ersetzen",
     "manager.createIn": "Erstelle einen Ordner in {path}.",
     "search.noMatch": "Keine passenden Dateien",
     "search.noMatchHint": "Versuche einen anderen Namen oder passe die Filter an.",
@@ -6142,7 +6178,7 @@ export const STRINGS: Record<AppLocale, Record<string, string>> = {
     "bots.addBtn": "Bots hinzufügen",
     "bots.configured": "Konfigurierte Bots",
     "bots.configuredDesc":
-      "Gesunde aktivierte Bots werden automatisch genutzt. Nach Migration per Bereitstellen verifizieren und Kanalzugriff reparieren.",
+      "Gesunde aktivierte Bots werden automatisch genutzt.",
     "bots.provisionAll": "Alle Bots bereitstellen",
     "bots.enabled": "Aktiviert",
     "bots.disabled": "Deaktiviert",
@@ -6917,10 +6953,15 @@ export const STRINGS: Record<AppLocale, Record<string, string>> = {
     "manager.linksCopiedMany": "已复制 {count} 个下载链接",
     "manager.linksCopyFailed": "无法复制下载链接",
     "manager.conflictTitle": "项目已存在",
-    "manager.conflictDesc": "目标位置已包含同名项目。",
-    "manager.conflictHint": "替换现有项目，或以新名称保留两者。",
+    "manager.conflictDesc":
+      "文件夹将合并，其他文件保持不变。被替换的文件移入回收站。",
+    "manager.conflictHint": "选择同名文件的处理方式，适用于所有冲突。",
     "manager.conflictKeep": "保留两者",
-    "manager.conflictReplace": "替换",
+    "manager.conflictSkip": "跳过同名文件",
+    "manager.skippedMove": "移动完成。同名文件仍保留在源位置。",
+    "manager.conflictSkipHint":
+      "跳过的文件保留在源位置。",
+    "manager.conflictReplace": "合并文件夹 / 替换文件",
     "manager.createIn": "在 {path} 中新建文件夹。",
     "search.noMatch": "没有匹配的文件",
     "search.noMatchHint": "尝试其他名称或调整筛选条件。",
@@ -7174,7 +7215,7 @@ export const STRINGS: Record<AppLocale, Record<string, string>> = {
     "bots.addBtn": "添加机器人",
     "bots.configured": "已配置的机器人",
     "bots.configuredDesc":
-      "健康的已启用机器人会被自动使用。迁移后请使用预配来验证机器人并修复其频道访问权限。",
+      "健康的已启用机器人会被自动使用。",
     "bots.provisionAll": "预配所有机器人",
     "bots.enabled": "已启用",
     "bots.disabled": "已禁用",

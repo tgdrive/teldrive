@@ -20,6 +20,16 @@ enum NameConflictPolicy {
   rename: "rename",
 }
 
+/** Move conflicts are resolved consistently throughout a folder merge. */
+enum MoveConflictPolicy {
+  fail: "fail",
+  /** Merge folders; move replaced files to Trash. */
+  replace: "replace",
+  rename: "rename",
+  /** Merge folders; leave matching source files in their original location. */
+  skip: "skip",
+}
+
 enum FileCategory {
   archive: "archive",
   audio: "audio",
@@ -161,7 +171,7 @@ model FileBulkMoveRequest {
   fileIds: Uuid[];
 
   parentId?: Uuid;
-  conflictPolicy?: NameConflictPolicy = NameConflictPolicy.fail;
+  conflictPolicy?: MoveConflictPolicy = MoveConflictPolicy.fail;
 }
 
 model FileBulkResult {
@@ -204,7 +214,7 @@ model FileUpdateRequest {
 
 model FileMoveRequest {
   parentId?: Uuid;
-  conflictPolicy?: NameConflictPolicy = NameConflictPolicy.fail;
+  conflictPolicy?: MoveConflictPolicy = MoveConflictPolicy.fail;
 }
 
 model FileCopyRequest {

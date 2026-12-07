@@ -4254,6 +4254,7 @@ const (
 	FileBulkMoveRequestConflictPolicyFail    FileBulkMoveRequestConflictPolicy = "fail"
 	FileBulkMoveRequestConflictPolicyReplace FileBulkMoveRequestConflictPolicy = "replace"
 	FileBulkMoveRequestConflictPolicyRename  FileBulkMoveRequestConflictPolicy = "rename"
+	FileBulkMoveRequestConflictPolicySkip    FileBulkMoveRequestConflictPolicy = "skip"
 )
 
 // AllValues returns all FileBulkMoveRequestConflictPolicy values.
@@ -4262,6 +4263,7 @@ func (FileBulkMoveRequestConflictPolicy) AllValues() []FileBulkMoveRequestConfli
 		FileBulkMoveRequestConflictPolicyFail,
 		FileBulkMoveRequestConflictPolicyReplace,
 		FileBulkMoveRequestConflictPolicyRename,
+		FileBulkMoveRequestConflictPolicySkip,
 	}
 }
 
@@ -4273,6 +4275,8 @@ func (s FileBulkMoveRequestConflictPolicy) MarshalText() ([]byte, error) {
 	case FileBulkMoveRequestConflictPolicyReplace:
 		return []byte(s), nil
 	case FileBulkMoveRequestConflictPolicyRename:
+		return []byte(s), nil
+	case FileBulkMoveRequestConflictPolicySkip:
 		return []byte(s), nil
 	default:
 		return nil, errors.Errorf("invalid value: %q", s)
@@ -4290,6 +4294,9 @@ func (s *FileBulkMoveRequestConflictPolicy) UnmarshalText(data []byte) error {
 		return nil
 	case FileBulkMoveRequestConflictPolicyRename:
 		*s = FileBulkMoveRequestConflictPolicyRename
+		return nil
+	case FileBulkMoveRequestConflictPolicySkip:
+		*s = FileBulkMoveRequestConflictPolicySkip
 		return nil
 	default:
 		return errors.Errorf("invalid value: %q", data)
@@ -5122,6 +5129,7 @@ const (
 	FileMoveRequestConflictPolicyFail    FileMoveRequestConflictPolicy = "fail"
 	FileMoveRequestConflictPolicyReplace FileMoveRequestConflictPolicy = "replace"
 	FileMoveRequestConflictPolicyRename  FileMoveRequestConflictPolicy = "rename"
+	FileMoveRequestConflictPolicySkip    FileMoveRequestConflictPolicy = "skip"
 )
 
 // AllValues returns all FileMoveRequestConflictPolicy values.
@@ -5130,6 +5138,7 @@ func (FileMoveRequestConflictPolicy) AllValues() []FileMoveRequestConflictPolicy
 		FileMoveRequestConflictPolicyFail,
 		FileMoveRequestConflictPolicyReplace,
 		FileMoveRequestConflictPolicyRename,
+		FileMoveRequestConflictPolicySkip,
 	}
 }
 
@@ -5141,6 +5150,8 @@ func (s FileMoveRequestConflictPolicy) MarshalText() ([]byte, error) {
 	case FileMoveRequestConflictPolicyReplace:
 		return []byte(s), nil
 	case FileMoveRequestConflictPolicyRename:
+		return []byte(s), nil
+	case FileMoveRequestConflictPolicySkip:
 		return []byte(s), nil
 	default:
 		return nil, errors.Errorf("invalid value: %q", s)
@@ -5158,6 +5169,9 @@ func (s *FileMoveRequestConflictPolicy) UnmarshalText(data []byte) error {
 		return nil
 	case FileMoveRequestConflictPolicyRename:
 		*s = FileMoveRequestConflictPolicyRename
+		return nil
+	case FileMoveRequestConflictPolicySkip:
+		*s = FileMoveRequestConflictPolicySkip
 		return nil
 	default:
 		return errors.Errorf("invalid value: %q", data)

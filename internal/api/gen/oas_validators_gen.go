@@ -1783,6 +1783,8 @@ func (s FileBulkMoveRequestConflictPolicy) Validate() error {
 		return nil
 	case "rename":
 		return nil
+	case "skip":
+		return nil
 	default:
 		return errors.Errorf("invalid value: %v", s)
 	}
@@ -2201,6 +2203,8 @@ func (s FileMoveRequestConflictPolicy) Validate() error {
 	case "replace":
 		return nil
 	case "rename":
+		return nil
+	case "skip":
 		return nil
 	default:
 		return errors.Errorf("invalid value: %v", s)

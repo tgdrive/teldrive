@@ -335,6 +335,13 @@ func (r *Runtime) PeriodicJobCatalog() []PeriodicTemplate {
 			DefaultCronExpression: orphanCleanupDefaultCron, DefaultCronTimezone: maintenanceTimezone,
 		})
 	}
+	templates = append(templates, PeriodicTemplate{
+		ID: botHealthPeriodicID, Label: "Bot health check",
+		Description: "Check enabled bots and disable revoked or deactivated accounts.",
+		Kind:        BotHealthKind, DefaultArgs: rawArgs(BotHealthArgs{}),
+		DefaultQueue: CleanupQueue, DefaultPriority: 3, DefaultMaxAttempts: 1,
+		DefaultCronExpression: botHealthDefaultCron, DefaultCronTimezone: maintenanceTimezone,
+	})
 	return templates
 }
 

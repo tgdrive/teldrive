@@ -25,7 +25,6 @@ function BotsSettings() {
   const [token, setToken] = useState("");
   const [isAddingBots, setIsAddingBots] = useState(false);
   const [deleteBot, setDeleteBot] = useState<{ id: number; name: string } | null>(null);
-  const [provisionBot, setProvisionBot] = useState<{ id: number; name: string } | null>(null);
   const [provisionAllOpen, setProvisionAllOpen] = useState(false);
   const { t } = useAppLocale();
   const formatDateTime = useDateTimeFormatter();
@@ -36,17 +35,6 @@ function BotsSettings() {
     { staleTime: 20_000 },
   );
   const create = $api.useMutation("post", "/v1/bots");
-  const provision = $api.useMutation("post", "/v1/bots/{botId}/provision", {
-    onSuccess: () => {
-      setProvisionBot(null);
-      toast.success(t("bots.provisionQueued"), {
-        description: t("bots.provisionQueuedDesc"),
-      });
-    },
-    onError: (error) => {
-      toast.error(t("bots.provisionFailed"), { description: userMessage(error) });
-    },
-  });
   const provisionAll = $api.useMutation("post", "/v1/bots/provision", {
     onSuccess: (result) => {
       setProvisionAllOpen(false);
@@ -158,7 +146,6 @@ function BotsSettings() {
             isDisabled={
               !query.data.items.length ||
               provisionAll.isPending ||
-              provision.isPending ||
               remove.isPending
             }
             isPending={provisionAll.isPending}
@@ -181,17 +168,6 @@ function BotsSettings() {
                 <Chip color={bot.enabled ? "success" : "warning"} variant="tertiary">
                   {t(bot.enabled ? "bots.enabled" : "bots.disabled")}
                 </Chip>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  aria-label={t("bots.provisionAria", { name: bot.username || bot.id })}
-                  isDisabled={provision.isPending || provisionAll.isPending || remove.isPending}
-                  onPress={() =>
-                    setProvisionBot({ id: bot.id, name: bot.username || `bot-${bot.id}` })
-                  }
-                >
-                  {t("bots.provision")}
-                </Button>
                 <Button
                   isIconOnly
                   size="sm"
@@ -224,27 +200,6 @@ function BotsSettings() {
         onConfirm={() => {
           if (!provisionAll.isPending) {
             provisionAll.mutate({ params: { header: { "Idempotency-Key": newIdempotencyKey() } } });
-          }
-        }}
-      />
-      <ConfirmDialog
-        open={provisionBot !== null}
-        onOpenChange={(open) => {
-          if (!open && !provision.isPending) setProvisionBot(null);
-        }}
-        title={t("bots.oneTitle")}
-        message={t("bots.oneMsg", { name: provisionBot?.name ?? "" })}
-        confirmLabel={t("bots.oneConfirm")}
-        isDestructive={false}
-        isPending={provision.isPending}
-        onConfirm={() => {
-          if (provisionBot) {
-            provision.mutate({
-              params: {
-                path: { botId: provisionBot.id },
-                header: { "Idempotency-Key": newIdempotencyKey() },
-              },
-            });
           }
         }}
       />

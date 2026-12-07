@@ -49,6 +49,7 @@ type Querier interface {
 	DeleteFileViewState(ctx context.Context, arg DeleteFileViewStateParams) (int64, error)
 	DeleteUploadPartsForCleanup(ctx context.Context, parts []byte) (int64, error)
 	DeleteUserEventsBefore(ctx context.Context, cutoff pgtype.Timestamptz) (int64, error)
+	DisableUnhealthyBot(ctx context.Context, arg DisableUnhealthyBotParams) (int64, error)
 	EnsureUserPreferences(ctx context.Context, userID int64) error
 	ExpireUploadSessions(ctx context.Context) ([]*UploadSession, error)
 	FinalizeUploadExpectedSize(ctx context.Context, arg FinalizeUploadExpectedSizeParams) (*UploadSession, error)
@@ -101,6 +102,7 @@ type Querier interface {
 	ListAuditEvents(ctx context.Context, arg ListAuditEventsParams) ([]*AuditEvent, error)
 	ListBotIDs(ctx context.Context, userID int64) ([]int64, error)
 	ListBots(ctx context.Context, arg ListBotsParams) ([]*Bot, error)
+	ListBotsForHealthCheck(ctx context.Context, arg ListBotsForHealthCheckParams) ([]*ListBotsForHealthCheckRow, error)
 	ListChannelReferencedParts(ctx context.Context, arg ListChannelReferencedPartsParams) ([]*ListChannelReferencedPartsRow, error)
 	ListChannels(ctx context.Context, arg ListChannelsParams) ([]*Channel, error)
 	ListChannelsForOrphanCleanup(ctx context.Context) ([]*Channel, error)

@@ -375,13 +375,15 @@ async function installFileApi(page: Page, seed: PreferencesSeed = {}): Promise<P
       if (method === "POST" && operation === "move") {
         const body = request.postDataJSON() as {
           parentId?: string;
-          conflictPolicy?: "fail" | "rename" | "replace";
+          conflictPolicy?: "fail" | "rename" | "replace" | "skip";
         };
         let name = entry.name;
         const conflict = findNameConflict(body.parentId, name, id);
         if (conflict) {
           if (body.conflictPolicy === "rename") name = nextAvailableName(body.parentId, name, id);
-          else if (body.conflictPolicy === "replace") files.delete(conflict.id);
+          else if (body.conflictPolicy === "replace") {
+            files.set(conflict.id, { ...conflict, status: "trashed" });
+          } else if (body.conflictPolicy === "skip") return route.fulfill({ json: entry });
           else {
             return route.fulfill({
               status: 409,
@@ -856,29 +858,19 @@ test("React Aria file selection supports replacement, ranges, select all, and es
 
   await alpha.click();
   await expect(alpha).toHaveAttribute("aria-selected", "true");
-  await expect(
-    page.getByRole("button", { name: "Move", exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Move", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Rename", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Duplicate selected item" })).toHaveCount(0);
-  await expect(
-    page.getByRole("button", { name: "Copy", exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Bookmark", exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Copy", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Bookmark", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Download", exact: true })).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Copy download link", exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Copy download link", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Cut", exact: true })).toBeVisible();
   await beta.click({ modifiers: ["Shift"] });
   await expect(page.getByText("2 selected", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Rename", exact: true })).toBeHidden();
   await expect(page.getByRole("button", { name: "Duplicate selected item" })).toHaveCount(0);
-  await expect(
-    page.getByRole("button", { name: "Move", exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Move", exact: true })).toBeVisible();
 
   await page.keyboard.press("Control+KeyA");
   await expect(page.getByText("3 selected", { exact: true })).toBeVisible();
@@ -946,9 +938,7 @@ test("selection tooltips follow bookmark state and multiple-file link labels", a
     exact: true,
   });
   await removeBookmark.hover();
-  await expect(
-    page.getByRole("tooltip", { name: "Remove bookmarks", exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole("tooltip", { name: "Remove bookmarks", exact: true })).toBeVisible();
 
   await page.goto("/files");
   await page.getByRole("row", { name: /alpha\.txt/ }).click();
@@ -969,9 +959,7 @@ test("files and folders can be bookmarked from the shared file manager", async (
   await expect(page.getByRole("row", { name: /alpha\.txt/ })).toBeVisible();
   await expect(page.getByRole("row", { name: /beta\.txt/ })).toHaveCount(0);
   await page.getByRole("row", { name: /alpha\.txt/ }).click();
-  await page
-    .getByRole("button", { name: "Remove bookmarks", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Remove bookmarks", exact: true }).click();
   await expect(page.getByText("1 bookmark removed", { exact: true })).toBeVisible();
   await expect(page.getByText("No bookmarks yet", { exact: true })).toBeVisible();
 });
@@ -1212,9 +1200,7 @@ test("selected files keep the destination picker alongside clipboard actions", a
   test.skip(isMobile, "desktop move workflow");
   await page.goto("/files");
   await page.getByRole("row", { name: /alpha\.txt/ }).click();
-  await expect(
-    page.getByRole("button", { name: "Move", exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Move", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Cut", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Copy", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Paste / })).toHaveCount(0);
@@ -1249,9 +1235,7 @@ test("split panes cut and copy items directly between folders", async ({ page, i
   await expect(secondary.getByText("1 cut", { exact: true })).toBeVisible();
   await expect(secondary.getByRole("button", { name: "Cancel cut" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Clear selection" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Move", exact: true })).toHaveCount(
-    0,
-  );
+  await expect(page.getByRole("button", { name: "Move", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Move to trash", exact: true })).toHaveCount(0);
 
   await secondary.getByRole("button", { name: "Cancel cut" }).click();
@@ -1299,7 +1283,11 @@ test("cut paste asks before resolving a name conflict", async ({ page, isMobile 
 
   const conflict = page.getByRole("dialog", { name: "Item already exists" });
   await expect(conflict).toBeVisible();
-  await expect(conflict.getByRole("button", { name: "Replace" })).toBeVisible();
+  await expect(
+    conflict.getByRole("button", { name: "Merge folders / replace files", exact: true }),
+  ).toBeVisible();
+  await expect(conflict).toContainText("other files stay unchanged");
+  await expect(conflict).toContainText("Replaced files go to Trash");
   await expect(conflict.getByRole("button", { name: "Keep both" })).toBeVisible();
   await expect(primary.getByText("alpha.txt", { exact: true })).toBeVisible();
 
@@ -1309,6 +1297,65 @@ test("cut paste asks before resolving a name conflict", async ({ page, isMobile 
   await expect(secondary.getByText("alpha.txt", { exact: true })).toBeVisible();
   await expect(secondary.getByText("alpha (1).txt", { exact: true })).toBeVisible();
 });
+
+for (const policy of ["replace", "skip"] as const) {
+  test(`move conflict confirmation preserves files until explicitly accepted: ${policy}`, async ({
+    page,
+    isMobile,
+  }) => {
+    await page.goto("/files");
+    const selectAlpha = async () => {
+      const row = page.getByRole("row", { name: /alpha\.txt/ });
+      if (isMobile) await row.locator('[data-slot="checkbox-control"]').tap();
+      else await row.click();
+    };
+    const openDestination = async () => {
+      const row = page.getByRole("row", { name: /Destination/ });
+      if (isMobile) await row.tap();
+      else await row.dblclick();
+    };
+    await selectAlpha();
+    await page.getByRole("button", { name: "Copy", exact: true }).click();
+    await openDestination();
+    await page.getByRole("button", { name: /^Paste 1 clipboard item$/ }).click();
+    await expect(page.getByText("alpha.txt", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Close toast", exact: true }).click();
+    await page.getByRole("button", { name: "Clear copied items" }).click();
+    await page.getByRole("button", { name: "Up one folder" }).click();
+    await selectAlpha();
+    await page.getByRole("button", { name: "Cut", exact: true }).click();
+    await openDestination();
+    await page.getByRole("button", { name: /^Paste 1 clipboard item$/ }).click();
+    const dialog = page.getByRole("dialog", { name: "Item already exists" });
+    await expect(dialog).toContainText("Applies to all conflicts");
+    await expect(dialog).toContainText(
+      "Skipped files stay at the source",
+    );
+    await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(page.getByRole("button", { name: /^Paste 1 clipboard item$/ })).toBeVisible();
+    await page.getByRole("button", { name: /^Paste 1 clipboard item$/ }).click();
+    const request = page.waitForRequest(
+      (request) =>
+        request.url().endsWith(`/files/${alphaId}/move`) &&
+        request.postDataJSON()?.conflictPolicy === policy,
+    );
+    await dialog
+      .getByRole("button", {
+        name: policy === "skip" ? "Skip matching files" : "Merge folders / replace files",
+        exact: true,
+      })
+      .click();
+    await request;
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole("button", { name: /^Paste / })).toHaveCount(0);
+    await expect(page.getByText("alpha.txt", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Close toast", exact: true }).click();
+    await page.getByRole("button", { name: "Up one folder" }).click();
+    await expect(page.getByText("alpha.txt", { exact: true })).toHaveCount(
+      policy === "skip" ? 1 : 0,
+    );
+  });
+}
 
 test("split view keeps pane navigation independent and uses browser history", async ({
   page,
@@ -1438,9 +1485,7 @@ test("touch opens items and exposes an explicit multi-selection control", async 
     .locator('[data-slot="checkbox-control"]')
     .tap();
   await expect(page.getByText("1 selected", { exact: true })).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Move", exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Move", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Clear selection" }).tap();
   await page.getByRole("row", { name: /Destination/ }).tap();
   await expect(page.getByRole("navigation", { name: "Current folder" })).toContainText(

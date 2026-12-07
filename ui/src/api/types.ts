@@ -9,6 +9,7 @@ export type FileStatus = components["schemas"]["FileStatus"];
 export type FileCategory = components["schemas"]["FileCategory"];
 export type FileSort = components["schemas"]["FileSort"];
 export type NameConflictPolicy = components["schemas"]["NameConflictPolicy"];
+export type MoveConflictPolicy = components["schemas"]["MoveConflictPolicy"];
 export type UploadSession = components["schemas"]["UploadSession"];
 export type UploadPart = components["schemas"]["UploadPart"];
 export type UploadState = components["schemas"]["UploadState"];
