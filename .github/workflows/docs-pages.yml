@@ -6,6 +6,7 @@ on:
       - main
     paths:
       - "docs/**"
+      - ".github/workflows/docs-pages.yml"
 
 permissions:
   contents: read
@@ -46,10 +47,10 @@ jobs:
         run: bun run build
 
       - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v5
+        uses: actions/upload-pages-artifact@v4
         with:
           path: docs/dist
 
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@v4

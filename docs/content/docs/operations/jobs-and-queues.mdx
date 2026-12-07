@@ -40,6 +40,9 @@ It checks enabled bots across all users and disables bots with explicitly revoke
 tokens or deactivated/banned accounts. Network errors, timeouts, rate limits, and
 other inconclusive results leave bots enabled. Disabled bots are not automatically
 reactivated; repair them using **Provision all bots** or replace their token.
+Checks reuse saved bot sessions and authenticate with the token only when needed.
+An authorized session may keep working after token revocation; the check measures
+operational health rather than proactively validating every token.
 The schedule can be changed or paused in **Periodic jobs**.
 
 ## API

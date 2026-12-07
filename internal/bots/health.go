@@ -10,8 +10,12 @@ import (
 	"github.com/tgdrive/teldrive/v2/internal/db/sqlcgen"
 )
 
-// CheckHealth verifies the saved token without activating or reprovisioning the
-// bot. Only explicit permanent failures from this bot's fresh login disable it.
+type HealthVerifier interface {
+	VerifyHealth(context.Context, *sqlcgen.Bot) (Identity, error)
+}
+
+// CheckHealth checks the bot without activating or reprovisioning it.
+// Session-aware gateways reuse saved authorization before trying the token.
 func (s *Service) CheckHealth(ctx context.Context, userID, botID int64) error {
 	row, err := s.Get(ctx, userID, botID)
 	if errors.Is(err, ErrNotFound) {
@@ -23,11 +27,17 @@ func (s *Service) CheckHealth(ctx context.Context, userID, botID int64) error {
 	if !row.Enabled {
 		return nil
 	}
-	token, err := s.cipher.Open("bot-token", row.TokenCiphertext)
-	if err != nil {
-		return errors.New("bot health check could not decrypt token")
+	var identity Identity
+	var verifyErr error
+	if verifier, ok := s.verifier.(HealthVerifier); ok {
+		identity, verifyErr = verifier.VerifyHealth(ctx, row)
+	} else {
+		token, err := s.cipher.Open("bot-token", row.TokenCiphertext)
+		if err != nil {
+			return errors.New("bot health check could not decrypt token")
+		}
+		identity, verifyErr = s.verifier.Verify(ctx, string(token))
 	}
-	identity, verifyErr := s.verifier.Verify(ctx, string(token))
 	if err := ctx.Err(); err != nil {
 		return err
 	}

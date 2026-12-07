@@ -110,15 +110,19 @@ func buildTelegramComponents(cfg config.Config, pool *pgxpool.Pool, cipher *secu
 		if err != nil {
 			return telegramComponents{}, fmt.Errorf("create Telegram login gateway: %w", err)
 		}
-		verifier, err := botgateway.NewGotdVerifier(factory)
-		if err != nil {
-			return telegramComponents{}, fmt.Errorf("create bot verifier: %w", err)
-		}
 		provider, err := telegramstore.NewDatabaseClientProvider(pool, cipher, factory)
 		if err != nil {
 			return telegramComponents{}, fmt.Errorf("create Telegram session provider: %w", err)
 		}
 		userRunner := telegramstore.ClientRunner{Provider: provider, Factory: factory}
+		uploadRunner, err := botgateway.NewUploadAwareRunner(pool, cipher, factory, userRunner, cfg.Telegram.DownloadBots, cfg.Telegram.BotRotationBackend)
+		if err != nil {
+			return telegramComponents{}, fmt.Errorf("create upload-aware Telegram runner: %w", err)
+		}
+		verifier, err := botgateway.NewSessionVerifier(factory, uploadRunner)
+		if err != nil {
+			return telegramComponents{}, fmt.Errorf("create bot verifier: %w", err)
+		}
 		account, err := telegramstore.NewGotdAccount(userRunner)
 		if err != nil {
 			return telegramComponents{}, fmt.Errorf("create Telegram account gateway: %w", err)
@@ -129,10 +133,6 @@ func buildTelegramComponents(cfg config.Config, pool *pgxpool.Pool, cipher *secu
 			channelBotProvider, err := botgateway.NewChannelBotProvider(pool)
 			if err != nil {
 				return telegramComponents{}, fmt.Errorf("create channel bot provider: %w", err)
-			}
-			uploadRunner, err := botgateway.NewUploadAwareRunner(pool, cipher, factory, userRunner, cfg.Telegram.DownloadBots, cfg.Telegram.BotRotationBackend)
-			if err != nil {
-				return telegramComponents{}, fmt.Errorf("create upload-aware Telegram runner: %w", err)
 			}
 			options := []telegramstore.GotdStorageOption{
 				telegramstore.WithBotProvider(channelBotProvider),
