@@ -161,6 +161,22 @@ func TestRetryMiddlewareRetriesConnectionResetByPeer(t *testing.T) {
 	}
 }
 
+func TestRetryMiddlewareDoesNotRetryChannelCreation(t *testing.T) {
+	transient := tgerr.New(-503, "Timeout")
+	calls := 0
+	invoke := retryMiddleware{max: 3}.Handle(telegram.InvokeFunc(func(context.Context, bin.Encoder, bin.Decoder) error {
+		calls++
+		return transient
+	}))
+	err := invoke(context.Background(), &tg.ChannelsCreateChannelRequest{Title: "storage"}, &tg.UpdatesBox{})
+	if !errors.Is(err, transient) {
+		t.Fatalf("invoke() error = %v, want %v", err, transient)
+	}
+	if calls != 1 {
+		t.Fatalf("calls = %d, want 1", calls)
+	}
+}
+
 func TestRetryMiddlewareKeepsTelegramErrorWhenDeadlineEnds(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		refusal := tgerr.New(-503, "Timeout")

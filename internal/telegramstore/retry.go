@@ -21,6 +21,18 @@ var transientTelegramErrors = []string{
 	"STORAGE_CHOOSE_VOLUME_FAILED",
 }
 
+// isRetryableRPC reports whether input is safe to send again after a transient
+// failure. channels.createChannel carries no random_id or other idempotency
+// token, so a retry can create a second channel with the same title.
+func isRetryableRPC(input bin.Encoder) bool {
+	switch input.(type) {
+	case *tg.ChannelsCreateChannelRequest:
+		return false
+	default:
+		return true
+	}
+}
+
 var transientTelegramMessages = []string{
 	"timeout",
 	"timedout",
@@ -49,6 +61,12 @@ func (m retryMiddleware) Handle(next tg.Invoker) telegram.InvokeFunc {
 				return deadlineWithCause(ctx.Err(), last)
 			}
 			if !isTransientTelegramError(err) {
+				return err
+			}
+			// A transient failure can arrive after Telegram already applied
+			// the request. Retrying an RPC without an idempotency token would
+			// apply it twice.
+			if !isRetryableRPC(input) {
 				return err
 			}
 			last = err

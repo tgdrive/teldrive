@@ -13,6 +13,7 @@ import (
 
 	"github.com/tgdrive/teldrive/v2/internal/channels"
 	testpostgres "github.com/tgdrive/teldrive/v2/internal/testutil/postgres"
+	"github.com/tgdrive/teldrive/v2/internal/testutil/querytrace"
 )
 
 func TestResolveSelectedAndExplicitChannels(t *testing.T) {
@@ -82,6 +83,37 @@ func TestConcurrentRolloverCreatesOneChannel(t *testing.T) {
 	}
 	if selectedCount != 1 {
 		t.Fatalf("selected channel count = %d", selectedCount)
+	}
+}
+
+// Transaction-pooling proxies release session advisory locks when they check a
+// server connection back in, so rollover must use a transaction-scoped lock.
+func TestRolloverUsesTransactionScopedAdvisoryLock(t *testing.T) {
+	db := testpostgres.New(t)
+	seedChannelOwner(t, db.Pool, 1001)
+	ctx := context.Background()
+	tracer := &querytrace.Counter{}
+	config, err := pgxpool.ParseConfig(db.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	config.ConnConfig.Tracer = tracer
+	pool, err := pgxpool.NewWithConfig(ctx, config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+
+	creator := &fakeCreator{nextID: 9100}
+	svc := channels.NewService(pool, creator, channels.Config{PartLimit: 1, AutoCreate: true})
+	if _, err := svc.Resolve(ctx, 1001, 0); err != nil {
+		t.Fatalf("Resolve() error = %v", err)
+	}
+	if got := tracer.Count("AcquireAdvisoryTransactionLock"); got != 1 {
+		t.Fatalf("AcquireAdvisoryTransactionLock queries = %d, want 1", got)
+	}
+	if got := tracer.Count("AcquireAdvisoryLock"); got != 0 {
+		t.Fatalf("AcquireAdvisoryLock queries = %d, want 0", got)
 	}
 }
 

@@ -127,21 +127,26 @@ func (s *Service) ResolveMany(ctx context.Context, userID int64, count int) (cha
 	if count <= 0 {
 		return []int64{}, nil
 	}
-	conn, err := s.pool.Acquire(ctx)
+	// Hold a transaction-scoped advisory lock for the whole allocation. Session
+	// advisory locks are released by transaction-pooling proxies (PgDog,
+	// PgBouncer) as soon as the server connection is checked back in, so they
+	// cannot serialize concurrent rollovers.
+	tx, err := s.pool.Begin(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("acquire channel allocation connection: %w", err)
+		return nil, fmt.Errorf("begin channel allocation: %w", err)
 	}
-	defer conn.Release()
-	lockID := advisoryLockID(userID)
-	queries := sqlcgen.New(conn)
-	if err := queries.AcquireAdvisoryLock(ctx, lockID); err != nil {
+	defer tx.Rollback(ctx)
+	queries := s.queries.WithTx(tx)
+	if err := queries.AcquireAdvisoryTransactionLock(ctx, advisoryLockID(userID)); err != nil {
 		return nil, fmt.Errorf("acquire channel allocation lock: %w", err)
 	}
+	created := make([]int64, 0, 1)
 	defer func() {
-		unlockCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		if _, unlockErr := queries.ReleaseAdvisoryLock(unlockCtx, lockID); unlockErr != nil && err == nil {
-			err = fmt.Errorf("release channel allocation lock: %w", unlockErr)
+		if err == nil {
+			return
+		}
+		for _, channelID := range created {
+			s.compensateDelete(userID, channelID)
 		}
 	}()
 
@@ -181,16 +186,20 @@ func (s *Service) ResolveMany(ctx context.Context, userID int64, count int) (cha
 			}
 			return nil, ErrAutoCreateOff
 		}
-		selected, err = s.createSelectedChannel(ctx, conn, queries, userID)
+		selected, err = s.createSelectedChannel(ctx, queries, userID)
 		if err != nil {
 			return nil, err
 		}
+		created = append(created, selected.ChannelID)
 		selectedErr = nil
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("commit channel allocation: %w", err)
 	}
 	return channelIDs, nil
 }
 
-func (s *Service) createSelectedChannel(ctx context.Context, conn *pgxpool.Conn, queries *sqlcgen.Queries, userID int64) (*sqlcgen.Channel, error) {
+func (s *Service) createSelectedChannel(ctx context.Context, queries *sqlcgen.Queries, userID int64) (*sqlcgen.Channel, error) {
 	if s.creator == nil {
 		return nil, errors.New("Telegram channel creator is not configured")
 	}
@@ -205,29 +214,18 @@ func (s *Service) createSelectedChannel(ctx context.Context, conn *pgxpool.Conn,
 	if strings.TrimSpace(remote.Name) == "" {
 		remote.Name = name
 	}
-	tx, err := conn.BeginTx(ctx, pgx.TxOptions{})
-	if err != nil {
-		s.compensateDelete(userID, remote.ID)
-		return nil, fmt.Errorf("begin channel allocation transaction: %w", err)
-	}
-	defer tx.Rollback(ctx)
-	q := queries.WithTx(tx)
-	if err := q.ClearSelectedChannel(ctx, userID); err != nil {
+	if err := queries.ClearSelectedChannel(ctx, userID); err != nil {
 		s.compensateDelete(userID, remote.ID)
 		return nil, fmt.Errorf("clear selected channel: %w", err)
 	}
-	if _, err := q.CreateChannel(ctx, sqlcgen.CreateChannelParams{ChannelID: remote.ID, UserID: userID, Name: remote.Name}); err != nil {
+	if _, err := queries.CreateChannel(ctx, sqlcgen.CreateChannelParams{ChannelID: remote.ID, UserID: userID, Name: remote.Name}); err != nil {
 		s.compensateDelete(userID, remote.ID)
 		return nil, fmt.Errorf("create channel record: %w", err)
 	}
-	selected, err := q.SelectChannel(ctx, sqlcgen.SelectChannelParams{UserID: userID, ChannelID: remote.ID})
+	selected, err := queries.SelectChannel(ctx, sqlcgen.SelectChannelParams{UserID: userID, ChannelID: remote.ID})
 	if err != nil {
 		s.compensateDelete(userID, remote.ID)
 		return nil, fmt.Errorf("select channel record: %w", err)
-	}
-	if err := tx.Commit(ctx); err != nil {
-		s.compensateDelete(userID, remote.ID)
-		return nil, fmt.Errorf("commit channel allocation: %w", err)
 	}
 	return selected, nil
 }
@@ -251,24 +249,17 @@ func (s *Service) rollover(ctx context.Context, userID int64) (channelID int64, 
 	if s.creator == nil {
 		return 0, errors.New("Telegram channel creator is not configured")
 	}
-	conn, err := s.pool.Acquire(ctx)
+	// Transaction-scoped advisory lock: see ResolveMany. A session lock is
+	// released by transaction-pooling proxies before the caller is done.
+	tx, err := s.pool.Begin(ctx)
 	if err != nil {
-		return 0, fmt.Errorf("acquire rollover connection: %w", err)
+		return 0, fmt.Errorf("begin channel rollover: %w", err)
 	}
-	defer conn.Release()
-
-	lockID := advisoryLockID(userID)
-	lockedQueries := sqlcgen.New(conn)
-	if err := lockedQueries.AcquireAdvisoryLock(ctx, lockID); err != nil {
+	defer tx.Rollback(ctx)
+	lockedQueries := s.queries.WithTx(tx)
+	if err := lockedQueries.AcquireAdvisoryTransactionLock(ctx, advisoryLockID(userID)); err != nil {
 		return 0, fmt.Errorf("acquire channel rollover lock: %w", err)
 	}
-	defer func() {
-		unlockCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		if _, unlockErr := lockedQueries.ReleaseAdvisoryLock(unlockCtx, lockID); unlockErr != nil && err == nil {
-			err = fmt.Errorf("release channel rollover lock: %w", unlockErr)
-		}
-	}()
 
 	// Another process may have completed rollover while this caller waited.
 	selected, selectedErr := lockedQueries.GetSelectedChannel(ctx, userID)
@@ -296,13 +287,7 @@ func (s *Service) rollover(ctx context.Context, userID int64) (channelID int64, 
 		remote.Name = name
 	}
 
-	tx, err := conn.BeginTx(ctx, pgx.TxOptions{})
-	if err != nil {
-		s.compensateDelete(userID, remote.ID)
-		return 0, fmt.Errorf("begin channel rollover transaction: %w", err)
-	}
-	defer tx.Rollback(ctx)
-	q := lockedQueries.WithTx(tx)
+	q := lockedQueries
 	if err := q.ClearSelectedChannel(ctx, userID); err != nil {
 		s.compensateDelete(userID, remote.ID)
 		return 0, fmt.Errorf("clear selected channel: %w", err)
