@@ -186,7 +186,7 @@ func (s *Service) listAdvanced(ctx context.Context, in ListInput) ([]*sqlcgen.Fi
 		UpdatedBefore: dbtypes.OptionalTime(in.UpdatedBefore), AfterID: dbtypes.OptionalUUID(in.AfterID),
 		SortBy: in.Sort, AfterName: dbtypes.OptionalText(afterName), SortOrder: in.Order,
 		AfterUpdatedAt: dbtypes.OptionalTime(afterUpdatedAt), AfterSize: dbtypes.OptionalInt8(afterSize),
-		PageSize: in.Limit, Bookmarked: in.Bookmarked,
+		PageSize: in.Limit, Bookmarked: in.Bookmarked, Encrypted: dbtypes.OptionalBool(in.Encrypted),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("advanced file list: %w", err)

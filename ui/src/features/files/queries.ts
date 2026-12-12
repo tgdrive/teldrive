@@ -60,6 +60,7 @@ export type FileRouteSearch = {
   read?: string;
   action?: FileRouteAction;
   bookmarked?: boolean;
+  encrypted?: boolean;
 };
 
 export function filePageInit(search: FileRouteSearch, status: FileStatus, cursor = search.cursor) {
@@ -89,6 +90,7 @@ export function filePageInit(search: FileRouteSearch, status: FileStatus, cursor
         sort: search.sort,
         order: search.order,
         bookmarked: search.bookmarked || undefined,
+        encrypted: search.encrypted,
         cursor,
         limit: 100,
       },
@@ -122,6 +124,7 @@ export function useInfiniteFilePages(search: FileRouteSearch, status: FileStatus
       sort: search.sort,
       order: search.order,
       bookmarked: search.bookmarked,
+      encrypted: search.encrypted,
       category: search.category,
       scope: search.scope,
       kind: search.kind,
@@ -156,6 +159,7 @@ export type DriveSearchOptions = {
   scope: "drive" | "recursive";
   parentId?: string;
   kind?: "file" | "folder";
+  encrypted?: boolean;
   category?: FileCategory[];
   updatedAfter?: string;
   updatedBefore?: string;

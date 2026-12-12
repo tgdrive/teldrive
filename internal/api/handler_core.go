@@ -114,6 +114,10 @@ func (h *Handler) ListFiles(ctx context.Context, params gen.ListFilesParams) (ge
 	limit := params.Limit.Value
 	scope := string(params.Scope.Or(gen.FileListQueryScopeFolder))
 	bookmarked := params.Bookmarked.Or(false)
+	var encrypted *bool
+	if value, ok := params.Encrypted.Get(); ok {
+		encrypted = &value
+	}
 	if bookmarked {
 		if params.Status.Or(gen.FileListQueryStatusActive) != gen.FileListQueryStatusActive {
 			return nil, mapServiceError(uploads.ErrInvalidInput)
@@ -148,7 +152,8 @@ func (h *Handler) ListFiles(ctx context.Context, params gen.ListFilesParams) (ge
 			Categories                                                   []gen.FileCategory
 			After, Before                                                string
 			Bookmarked                                                   bool
-		}{scope, folderCursor, params.Search.Or(""), searchType, sortBy, order, string(params.Kind.Or("")), string(params.Status.Or("")), params.Category, params.UpdatedAfter.Or(time.Time{}).Format(time.RFC3339Nano), params.UpdatedBefore.Or(time.Time{}).Format(time.RFC3339Nano), bookmarked})
+			Encrypted                                                    *bool
+		}{scope, folderCursor, params.Search.Or(""), searchType, sortBy, order, string(params.Kind.Or("")), string(params.Status.Or("")), params.Category, params.UpdatedAfter.Or(time.Time{}).Format(time.RFC3339Nano), params.UpdatedBefore.Or(time.Time{}).Format(time.RFC3339Nano), bookmarked, encrypted})
 		fingerprintSum := sha256.Sum256(fingerprintBytes)
 		fingerprint := hex.EncodeToString(fingerprintSum[:])
 		if cursor.ID != uuid.Nil && (cursor.Scope != scope || cursor.FolderID != folderCursor || cursor.Fingerprint != fingerprint) {
@@ -171,7 +176,7 @@ func (h *Handler) ListFiles(ctx context.Context, params gen.ListFilesParams) (ge
 	input := catalog.ListInput{
 		UserID: ownerID, Scope: scope, ParentID: parentID, Path: params.Path.Or(""),
 		Search: params.Search.Or(""), SearchType: searchType,
-		Sort: sortBy, Order: order, Limit: limit, Bookmarked: bookmarked,
+		Sort: sortBy, Order: order, Limit: limit, Bookmarked: bookmarked, Encrypted: encrypted,
 	}
 	if scope == "recursive" {
 		input.ScopeFolderID = parentID

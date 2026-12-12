@@ -7764,6 +7764,9 @@ type ListFilesParams struct {
 	Order         OptFileListQueryOrder      `json:",omitempty,omitzero"`
 	// Restrict results to the authenticated user's bookmarked files and folders.
 	Bookmarked OptBool `json:",omitempty,omitzero"`
+	// Restrict results by encryption: true for encrypted items only, false for non-encrypted items only.
+	// Absent returns both.
+	Encrypted OptBool `json:",omitempty,omitzero"`
 }
 
 func unpackListFilesParams(packed middleware.Parameters) (params ListFilesParams) {
@@ -7900,6 +7903,15 @@ func unpackListFilesParams(packed middleware.Parameters) (params ListFilesParams
 		}
 		if v, ok := packed[key]; ok {
 			params.Bookmarked = v.(OptBool)
+		}
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "encrypted",
+			In:   "query",
+		}
+		if v, ok := packed[key]; ok {
+			params.Encrypted = v.(OptBool)
 		}
 	}
 	return params
@@ -8761,6 +8773,47 @@ func decodeListFilesParams(args [0]string, argsEscaped bool, r *http.Request) (p
 	}(); err != nil {
 		return params, &ogenerrors.DecodeParamError{
 			Name: "bookmarked",
+			In:   "query",
+			Err:  err,
+		}
+	}
+	// Decode query: encrypted.
+	if err := func() error {
+		cfg := uri.QueryParameterDecodingConfig{
+			Name:    "encrypted",
+			Style:   uri.QueryStyleForm,
+			Explode: false,
+		}
+
+		if err := q.HasParam(cfg); err == nil {
+			if err := q.DecodeParam(cfg, func(d uri.Decoder) error {
+				var paramsDotEncryptedVal bool
+				if err := func() error {
+					val, err := d.DecodeValue()
+					if err != nil {
+						return err
+					}
+
+					c, err := conv.ToBool(val)
+					if err != nil {
+						return err
+					}
+
+					paramsDotEncryptedVal = c
+					return nil
+				}(); err != nil {
+					return err
+				}
+				params.Encrypted.SetTo(paramsDotEncryptedVal)
+				return nil
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "encrypted",
 			In:   "query",
 			Err:  err,
 		}

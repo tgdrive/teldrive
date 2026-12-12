@@ -34,8 +34,12 @@ async function installResults(page: Page) {
       });
     if (url.pathname === "/api/v1/files") {
       state.requests.push(url);
+      const encrypted = url.searchParams.get("encrypted");
+      const items = state.items.filter(
+        (item) => encrypted === null || String(item.encryption) === encrypted,
+      );
       return route.fulfill({
-        json: { items: url.searchParams.get("kind") === "folder" ? [] : state.items },
+        json: { items: url.searchParams.get("kind") === "folder" ? [] : items },
       });
     }
     if (url.pathname.includes("/content/"))
@@ -113,7 +117,39 @@ test("category dropdown supports multiple selections and removing categories", a
   await page.getByRole("option", { name: "image", exact: true }).click();
   await page.getByRole("listbox").press("Escape");
   await page.getByRole("button", { name: "Apply filters" }).click();
-  await expect.poll(() => JSON.parse(new URL(page.url()).searchParams.get("category") ?? "[]")).toEqual([]);
+  await expect
+    .poll(() => JSON.parse(new URL(page.url()).searchParams.get("category") ?? "[]"))
+    .toEqual([]);
+});
+
+test("encryption filter limits search results to encrypted or plain items", async ({ page }) => {
+  const state = await installResults(page);
+  state.items = [
+    resultFile,
+    {
+      ...resultFile,
+      id: "33333333-3333-4333-8333-333333333333",
+      name: "secret.txt",
+      encryption: true,
+    },
+  ];
+  await page.goto("/search?q=alpha");
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
+  await page.getByRole("button", { name: /Encryption/ }).click();
+  await page.getByRole("option", { name: "Encrypted", exact: true }).click();
+  await page.getByRole("button", { name: "Apply filters" }).click();
+  await expect(page.getByRole("row", { name: /secret\.txt/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /alpha\.txt/ })).toHaveCount(0);
+  await expect(page.getByText("Encrypted", { exact: true })).toBeVisible();
+  expect(state.requests.at(-1)?.searchParams.get("encrypted")).toBe("true");
+
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
+  await page.getByRole("button", { name: /Encryption/ }).click();
+  await page.getByRole("option", { name: "Not encrypted", exact: true }).click();
+  await page.getByRole("button", { name: "Apply filters" }).click();
+  await expect(page.getByRole("row", { name: /alpha\.txt/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /secret\.txt/ })).toHaveCount(0);
+  expect(state.requests.at(-1)?.searchParams.get("encrypted")).toBe("false");
 });
 
 test("search controls stay in the header while selection actions float without shrinking", async ({

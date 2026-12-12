@@ -62,6 +62,13 @@ func OptionalInt8(v *int64) pgtype.Int8 {
 	return Int8(*v)
 }
 
+func OptionalBool(v *bool) pgtype.Bool {
+	if v == nil {
+		return pgtype.Bool{}
+	}
+	return pgtype.Bool{Bool: *v, Valid: true}
+}
+
 func GoogleUUID(v pgtype.UUID) (uuid.UUID, bool) {
 	if !v.Valid {
 		return uuid.Nil, false

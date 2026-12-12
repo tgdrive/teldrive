@@ -275,6 +275,7 @@ type ListInput struct {
 	AfterID       *uuid.UUID
 	Limit         int32
 	Bookmarked    bool
+	Encrypted     *bool
 }
 
 func (s *Service) List(ctx context.Context, in ListInput) ([]*sqlcgen.File, error) {
@@ -331,7 +332,7 @@ func (s *Service) List(ctx context.Context, in ListInput) ([]*sqlcgen.File, erro
 	if in.Order == "" {
 		in.Order = "asc"
 	}
-	if in.Bookmarked || in.Scope != "folder" || len(in.Categories) > 0 || in.UpdatedAfter != nil || in.UpdatedBefore != nil || in.SearchType != "text" || in.Sort != "name" || in.Order != "asc" || in.AfterValue != "" {
+	if in.Bookmarked || in.Encrypted != nil || in.Scope != "folder" || len(in.Categories) > 0 || in.UpdatedAfter != nil || in.UpdatedBefore != nil || in.SearchType != "text" || in.Sort != "name" || in.Order != "asc" || in.AfterValue != "" {
 		return s.listAdvanced(ctx, in)
 	}
 	var kind sqlcgen.NullFileKind

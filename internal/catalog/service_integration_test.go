@@ -83,6 +83,62 @@ VALUES ($1,2002,'private.txt','file',1,false,'active',now())`, foreignID); err !
 	}
 }
 
+func TestEncryptionFilterIsOwnerScoped(t *testing.T) {
+	db := testpostgres.New(t)
+	ctx := context.Background()
+	seedUser(t, db.Pool, 1001)
+	seedUser(t, db.Pool, 2002)
+	service := catalog.NewService(db.Pool, nil)
+	folder, err := service.CreateFolder(ctx, catalog.CreateFolderInput{UserID: 1001, Name: "notes"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	insert := func(userID int64, parent any, name string, encrypted bool) uuid.UUID {
+		t.Helper()
+		id := uuid.New()
+		if _, err := db.Pool.Exec(ctx, `
+INSERT INTO files (id,user_id,parent_id,name,kind,size,encryption,status,mod_time,encryption_key_version)
+VALUES ($1,$2,$3,$4,'file',1,$5,'active',now(),CASE WHEN $5 THEN 1 END)`, id, userID, parent, name, encrypted); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	plainID := insert(1001, folder.ID, "plain.txt", false)
+	encryptedID := insert(1001, folder.ID, "secret.txt", true)
+	insert(2002, nil, "foreign.txt", true)
+
+	ids := func(rows []*sqlcgen.File, err error) map[uuid.UUID]bool {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := make(map[uuid.UUID]bool, len(rows))
+		for _, row := range rows {
+			out[uuid.UUID(row.ID.Bytes)] = true
+		}
+		return out
+	}
+	encrypted := true
+	rows, err := service.List(ctx, catalog.ListInput{UserID: 1001, Scope: "drive", Encrypted: &encrypted, Limit: 100})
+	if got := ids(rows, err); len(got) != 1 || !got[encryptedID] {
+		t.Fatalf("encrypted=true rows = %v, want only the encrypted file", got)
+	}
+	plain := false
+	rows, err = service.List(ctx, catalog.ListInput{UserID: 1001, Scope: "drive", Encrypted: &plain, Limit: 100})
+	if got := ids(rows, err); len(got) != 2 || !got[uuid.UUID(folder.ID.Bytes)] || !got[plainID] {
+		t.Fatalf("encrypted=false rows = %v, want folder and plain file", got)
+	}
+	rows, err = service.List(ctx, catalog.ListInput{UserID: 1001, Scope: "drive", Limit: 100})
+	if got := ids(rows, err); len(got) != 3 {
+		t.Fatalf("unfiltered rows = %v, want all three own items", got)
+	}
+	folderID := uuid.UUID(folder.ID.Bytes)
+	rows, err = service.List(ctx, catalog.ListInput{UserID: 1001, ParentID: &folderID, Encrypted: &encrypted, Limit: 100})
+	if got := ids(rows, err); len(got) != 1 || !got[encryptedID] {
+		t.Fatalf("folder-scope encrypted=true rows = %v, want only the encrypted file", got)
+	}
+}
+
 func TestBulkMoveUsesSetBasedQueries(t *testing.T) {
 	db := testpostgres.New(t)
 	ctx := context.Background()

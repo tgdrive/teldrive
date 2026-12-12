@@ -9777,6 +9777,10 @@ func (s *Server) handleListFilesRequest(args [0]string, argsEscaped bool, w http
 					Name: "bookmarked",
 					In:   "query",
 				}: params.Bookmarked,
+				{
+					Name: "encrypted",
+					In:   "query",
+				}: params.Encrypted,
 			},
 			Raw: r,
 		}

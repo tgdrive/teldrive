@@ -1691,6 +1691,7 @@ paths:
         - $ref: "#/components/parameters/FileListQuery.sort"
         - $ref: "#/components/parameters/FileListQuery.order"
         - $ref: "#/components/parameters/FileListQuery.bookmarked"
+        - $ref: "#/components/parameters/FileListQuery.encrypted"
       responses:
         "200":
           description: The request has succeeded.
@@ -6158,6 +6159,15 @@ components:
       schema:
         type: boolean
         default: false
+      explode: false
+    FileListQuery.encrypted:
+      name: encrypted
+      in: query
+      required: false
+      description: "Restrict results by encryption: true for encrypted items only,
+        false for non-encrypted items only. Absent returns both."
+      schema:
+        type: boolean
       explode: false
     OptionalIfMatchHeader:
       name: If-Match

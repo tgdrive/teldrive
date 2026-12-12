@@ -33,6 +33,7 @@ export function SearchControls({
   const remove = (key: keyof SearchState) => onChange({ ...search, [key]: undefined });
   const filtered = Boolean(
     search.kind ||
+      search.encrypted !== undefined ||
       search.category?.length ||
       search.updatedAfter ||
       search.updatedBefore ||
@@ -113,6 +114,23 @@ export function SearchControls({
                     { value: "all", label: t("search.typeAll") },
                     { value: "file", label: t("search.typeFile") },
                     { value: "folder", label: t("search.typeFolder") },
+                  ]}
+                />
+                <SearchSelect
+                  label={t("uploads.encryption")}
+                  value={
+                    draft.encrypted === undefined ? "all" : draft.encrypted ? "encrypted" : "plain"
+                  }
+                  onChange={(encryption) =>
+                    setFilter(
+                      "encrypted",
+                      encryption === "all" ? undefined : encryption === "encrypted",
+                    )
+                  }
+                  options={[
+                    { value: "all", label: t("search.encryptionAll") },
+                    { value: "encrypted", label: t("browser.encrypted") },
+                    { value: "plain", label: t("browser.notEncrypted") },
                   ]}
                 />
                 <Select
@@ -225,6 +243,12 @@ export function SearchControls({
             <FilterChip
               label={t(search.kind === "file" ? "search.typeFile" : "search.typeFolder")}
               onRemove={() => remove("kind")}
+            />
+          )}
+          {search.encrypted !== undefined && (
+            <FilterChip
+              label={t(search.encrypted ? "browser.encrypted" : "browser.notEncrypted")}
+              onRemove={() => remove("encrypted")}
             />
           )}
           {search.category?.map((category) => (

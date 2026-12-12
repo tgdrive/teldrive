@@ -16,6 +16,7 @@ export type SearchState = {
   parentId?: string;
   folderPath?: string;
   kind?: "file" | "folder";
+  encrypted?: boolean;
   category?: FileCategory[];
   updatedAfter?: string;
   updatedBefore?: string;
@@ -66,6 +67,12 @@ export function validateDriveSearch(value: Record<string, unknown>): SearchState
         ? value.folderPath.slice(0, 4096)
         : undefined,
     kind: value.kind === "file" || value.kind === "folder" ? value.kind : undefined,
+    encrypted:
+      value.encrypted === true || value.encrypted === "true"
+        ? true
+        : value.encrypted === false || value.encrypted === "false"
+          ? false
+          : undefined,
     category: category.length ? category : undefined,
     updatedAfter: searchDate(value.updatedAfter),
     updatedBefore: searchDate(value.updatedBefore),
@@ -81,6 +88,7 @@ export function driveSearchOptions(search: SearchState): DriveSearchOptions {
     scope: search.scope ?? "drive",
     parentId: search.scope === "recursive" ? search.parentId : undefined,
     kind: search.kind,
+    encrypted: search.encrypted,
     category: search.category,
     updatedAfter: search.updatedAfter,
     updatedBefore: search.updatedBefore,
@@ -93,6 +101,7 @@ export function hasSearchCriteria(search: SearchState): boolean {
   return Boolean(
     search.q ||
       search.kind ||
+      search.encrypted !== undefined ||
       search.category?.length ||
       search.updatedAfter ||
       search.updatedBefore ||

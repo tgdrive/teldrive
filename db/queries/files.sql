@@ -296,6 +296,7 @@ WHERE f.user_id = sqlc.arg(user_id)
     )
   )
   AND (sqlc.narg(kind)::/* TEMPLATE: schema */file_kind IS NULL OR f.kind = sqlc.narg(kind)::/* TEMPLATE: schema */file_kind)
+  AND (sqlc.narg(encrypted)::boolean IS NULL OR f.encryption = sqlc.narg(encrypted)::boolean)
   AND (
     sqlc.narg(search)::text IS NULL
     OR (sqlc.arg(search_type)::text = 'regex' AND f.name ~* sqlc.narg(search)::text)

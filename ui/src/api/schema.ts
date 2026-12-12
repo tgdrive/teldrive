@@ -2550,6 +2550,8 @@ export interface components {
         "FileListQuery.order": components["schemas"]["SortOrder"];
         /** @description Restrict results to the authenticated user's bookmarked files and folders. */
         "FileListQuery.bookmarked": boolean;
+        /** @description Restrict results by encryption: true for encrypted items only, false for non-encrypted items only. Absent returns both. */
+        "FileListQuery.encrypted": boolean;
         OptionalIfMatchHeader: components["schemas"]["ETag"];
         "FileContentRequestOptions.range": string;
         "FileContentRequestOptions.ifNoneMatch": components["schemas"]["ETag"];
@@ -4575,6 +4577,8 @@ export interface operations {
                 order?: components["parameters"]["FileListQuery.order"];
                 /** @description Restrict results to the authenticated user's bookmarked files and folders. */
                 bookmarked?: components["parameters"]["FileListQuery.bookmarked"];
+                /** @description Restrict results by encryption: true for encrypted items only, false for non-encrypted items only. Absent returns both. */
+                encrypted?: components["parameters"]["FileListQuery.encrypted"];
             };
             header?: never;
             path?: never;
