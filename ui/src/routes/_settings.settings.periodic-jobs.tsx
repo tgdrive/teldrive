@@ -455,11 +455,16 @@ function PeriodicJobEditor({
       return;
     }
     const current = values;
-    form.reset({
-      ...formFromTemplate(template),
-      id: editing ? current.id : (template.defaultId ?? current.id),
-      paused: current.paused,
-    });
+    // keepDefaultValues: a plain reset() would replace the form defaults,
+    // and useForm's update() then reapplies `initialValues` on re-render.
+    form.reset(
+      {
+        ...formFromTemplate(template),
+        id: editing ? current.id : (template.defaultId ?? current.id),
+        paused: current.paused,
+      },
+      { keepDefaultValues: true },
+    );
   };
 
   return (

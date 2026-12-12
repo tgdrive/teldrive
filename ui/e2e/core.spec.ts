@@ -354,6 +354,15 @@ async function installApi(page: Page) {
               defaultQueue: "maintenance",
               recommendedCron: "*/5 * * * *",
             },
+            {
+              kind: "teldrive_rollup_folder_sizes",
+              label: "Folder size rollup",
+              description: "Recompute cumulative folder sizes for the whole drive.",
+              defaultId: "teldrive-folder-size-rollup",
+              defaultArgs: {},
+              defaultQueue: "maintenance",
+              recommendedCron: "0 * * * *",
+            },
           ],
         },
       });
@@ -802,6 +811,33 @@ test("periodic jobs appears in settings with the editor", async ({ page }) => {
   await expect(page.locator("h1").filter({ hasText: "Periodic Jobs" })).toBeVisible();
   await page.getByRole("button", { name: "Add periodic job" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
+});
+
+test("periodic job template selection stays selected in the creator", async ({ page }) => {
+  await page.goto("/settings/periodic-jobs");
+  await page.getByRole("button", { name: "Add periodic job" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  const jobId = dialog.getByRole("textbox", { name: /Job ID/ });
+  const kind = dialog.getByRole("textbox", { name: /Worker kind/ });
+  const cron = dialog.getByRole("textbox", { name: /Cron expression/ });
+  await expect(jobId).toHaveValue("teldrive-upload-cleanup");
+  await expect(kind).toHaveValue("teldrive_upload_cleanup");
+
+  await dialog.getByRole("button", { name: /Job template/ }).click();
+  await page.getByRole("option", { name: /Folder size rollup/ }).click();
+  await expect(jobId).toHaveValue("teldrive-folder-size-rollup");
+  await expect(kind).toHaveValue("teldrive_rollup_folder_sizes");
+  await expect(cron).toHaveValue("0 * * * *");
+  await expect(dialog.getByRole("button", { name: /Job template/ })).toContainText(
+    "Folder size rollup",
+  );
+
+  await dialog.getByRole("button", { name: /Job template/ }).click();
+  await page.getByRole("option", { name: /Upload cleanup/ }).click();
+  await expect(jobId).toHaveValue("teldrive-upload-cleanup");
+  await expect(kind).toHaveValue("teldrive_upload_cleanup");
+  await expect(cron).toHaveValue("*/5 * * * *");
 });
 
 test("periodic job controls are icon buttons with row-scoped pending state", async ({ page }) => {
