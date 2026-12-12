@@ -535,6 +535,8 @@ function PublicSharePage() {
 
       <FilePreviewDialog
         file={previewFile}
+        files={items}
+        onNavigate={openFile}
         source={
           previewFile
             ? {

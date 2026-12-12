@@ -131,6 +131,7 @@ export function FileManagerPage({
   const [backgroundUploadOpen, setBackgroundUploadOpen] = useState(false);
   const [folderName, setFolderName] = useState("");
   const [previewFile, setPreviewFile] = useState<FileEntry>();
+  const [previewFiles, setPreviewFiles] = useState<FileEntry[]>([]);
   const [renameFile, setRenameFile] = useState<FileEntry>();
   const [renameName, setRenameName] = useState("");
   const [destination, setDestination] = useState<{
@@ -583,6 +584,7 @@ export function FileManagerPage({
       return;
     }
     if (isPreviewable(file)) {
+      setPreviewFiles(paneFiles(pane));
       setPreviewFile(file);
       return;
     }
@@ -1077,6 +1079,8 @@ export function FileManagerPage({
         shareFile={shareFile}
         onShareClose={() => setShareFile(undefined)}
         previewFile={previewFile}
+        previewFiles={previewFiles}
+        onPreviewNavigate={setPreviewFile}
         onPreviewClose={() => setPreviewFile(undefined)}
       />
 

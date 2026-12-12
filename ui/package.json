@@ -14,8 +14,6 @@
     "test:e2e:ui": "playwright test --ui"
   },
   "dependencies": {
-    "@embedpdf/engine": "3.3.0",
-    "@embedpdf/react": "3.3.0",
     "@heroui/react": "^3.2.7",
     "@heroui/styles": "^3.2.7",
     "@tailwindcss/vite": "^4.3.5",
@@ -24,8 +22,10 @@
     "@tanstack/react-router": "^1.170.46",
     "@vplayer/react": "0.4.5",
     "foliate-js": "https://github.com/johnfactotum/foliate-js/archive/399248a67a8862ffb5e6463a33f9d52b317ca2eb.tar.gz",
+    "monaco-editor": "^0.58.0",
     "openapi-fetch": "^0.17.0",
     "openapi-react-query": "^0.5.4",
+    "pdfjs-dist": "^6.5.438",
     "qrcode.react": "^4.2.0",
     "react": "^19.3.1",
     "react-aria": "^3.53.1",

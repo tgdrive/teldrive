@@ -7,8 +7,14 @@ export type DocumentSettings = {
   cacheEnabled: boolean;
   cacheLimitMiB: number;
   pdfBrightness: number;
+  pdfZoom: string;
 };
-const defaults: DocumentSettings = { cacheEnabled: false, cacheLimitMiB: 256, pdfBrightness: 100 };
+const defaults: DocumentSettings = {
+  cacheEnabled: false,
+  cacheLimitMiB: 256,
+  pdfBrightness: 100,
+  pdfZoom: "page-fit",
+};
 const initial = JSON.stringify(defaults);
 let fallback = initial;
 let memoryOnly = false;
@@ -29,6 +35,8 @@ function normalize(raw: string): DocumentSettings {
   } catch {
     /* Use defaults for corrupt settings. */
   }
+  const zoom = value.pdfZoom;
+  const numericZoom = Number(zoom);
   return {
     cacheEnabled: value.cacheEnabled === true,
     cacheLimitMiB:
@@ -39,6 +47,15 @@ function normalize(raw: string): DocumentSettings {
       typeof value.pdfBrightness === "number" && Number.isFinite(value.pdfBrightness)
         ? Math.max(50, Math.min(150, Math.round(value.pdfBrightness / 5) * 5))
         : defaults.pdfBrightness,
+    pdfZoom:
+      zoom === "page-fit" || zoom === "page-width"
+        ? zoom
+        : typeof zoom === "string" &&
+            Number.isFinite(numericZoom) &&
+            numericZoom >= 0.25 &&
+            numericZoom <= 8
+          ? String(numericZoom)
+          : defaults.pdfZoom,
   };
 }
 

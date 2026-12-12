@@ -6,14 +6,15 @@ import { APP_LOCALES, STRINGS } from "../src/lib/locales";
 const sourceRoot = join(process.cwd(), "src");
 const placeholders = (value: string) => (value.match(/\{\w+\}/g) ?? []).toSorted().join(",");
 
-test("PDF reading uses EmbedPDF without a second PDF.js engine", () => {
+test("PDF reading uses one self-hosted PDF.js engine", () => {
   const manifest = JSON.parse(readFileSync(join(process.cwd(), "package.json"), "utf8"));
-  expect(manifest.dependencies["pdfjs-dist"]).toBeUndefined();
-  const reader = readFileSync(join(sourceRoot, "components/viewers/pdf-reader.tsx"), "utf8");
-  const outline = readFileSync(join(sourceRoot, "components/viewers/pdf-outline.tsx"), "utf8");
-  expect(reader).toContain("outlinePlugin()");
-  expect(outline).toContain('from "@embedpdf/react/outline"');
-  expect(outline).not.toMatch(/pdfjs|localEngine\(/);
+  expect(manifest.dependencies["pdfjs-dist"]).toBeDefined();
+  expect(manifest.dependencies["@embedpdf/engine"]).toBeUndefined();
+  expect(manifest.dependencies["@embedpdf/react"]).toBeUndefined();
+  const reader = readFileSync(join(sourceRoot, "components/viewers/pdfjs-reader.tsx"), "utf8");
+  expect(reader).toContain("new PDFViewer(");
+  expect(reader).toContain("pdfjs-dist/build/pdf.worker.min.mjs?url");
+  expect(reader).toContain("GlobalWorkerOptions.workerSrc = workerUrl");
 });
 
 test("UI controls use shared components instead of raw HTML controls", () => {

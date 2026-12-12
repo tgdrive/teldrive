@@ -476,6 +476,8 @@ export function SharedFileBrowser({ mode, search, navigate }: SharedFileBrowserP
 
       <FilePreviewDialog
         file={previewFile}
+        files={files}
+        onNavigate={setPreviewFile}
         onOpenChange={(open) => {
           if (!open) setPreviewFile(undefined);
         }}

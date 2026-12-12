@@ -272,6 +272,23 @@ test.describe("public share previews", () => {
     expect(stats.contentRequests.length).toBeGreaterThan(0);
   });
 
+  test("adjacent preview files use their own public URL and download session", async ({ page }) => {
+    const stats = await installShareApi(page, { passwordProtected: true });
+    await page.goto(`/share/${token}`);
+    await page.getByTitle(fixtures.webm.name).dblclick();
+    const video = page.locator("[data-content-viewer] video");
+    await expect(video).toHaveAttribute("src", contentPath(fixtures.webm));
+    await page.getByRole("button", { name: "Next file", exact: true }).click();
+    await expect(page.locator("[data-content-viewer] audio")).toHaveAttribute(
+      "src",
+      contentPath(fixtures.audio),
+    );
+    expect(stats.sessions).toBe(2);
+    await page.getByRole("button", { name: "Previous file", exact: true }).click();
+    await expect(video).toHaveAttribute("src", contentPath(fixtures.webm));
+    expect(stats.sessions).toBe(3);
+  });
+
   test("closing the preview returns to the file list with the folder intact", async ({ page }) => {
     await installShareApi(page);
     await page.goto(`/share/${token}`);

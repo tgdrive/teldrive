@@ -47,7 +47,7 @@ type TocItem = {
 type Location = { current?: number; total?: number };
 
 export function EpubReader({ file, url, downloadUrl, onClose }: EpubReaderProps) {
-  const { activity, restore, pointerDown, pointerMove, pointerUp, pointerCancel } =
+  const { activity, restore, readingScroll, pointerDown, pointerMove, pointerUp, pointerCancel } =
     usePreviewPresentation();
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<FoliateViewElement | undefined>(undefined);
@@ -137,7 +137,7 @@ export function EpubReader({ file, url, downloadUrl, onClose }: EpubReaderProps)
     const loadedDocuments = loadedDocumentsRef.current;
 
     const onReaderKeyDown = (event: KeyboardEvent) => {
-      activity();
+      if (event.key === "Tab") activity();
       if (event.key === "Escape") {
         const restored = restore();
         if (restored || !isEditableTarget(event.target)) {
@@ -149,10 +149,12 @@ export function EpubReader({ file, url, downloadUrl, onClose }: EpubReaderProps)
       }
       if (isEditableTarget(event.target)) return;
       if (event.key === "ArrowLeft" || event.key === "PageUp") {
+        readingScroll();
         event.preventDefault();
         const view = viewRef.current;
         if (view?.book) trackNavigation(view.goLeft());
       } else if (event.key === "ArrowRight" || event.key === "PageDown" || event.key === " ") {
+        readingScroll();
         event.preventDefault();
         const view = viewRef.current;
         if (view?.book) trackNavigation(view.goRight());
@@ -168,6 +170,7 @@ export function EpubReader({ file, url, downloadUrl, onClose }: EpubReaderProps)
       doc.addEventListener("pointermove", pointerMove);
       doc.addEventListener("pointerup", pointerUp);
       doc.addEventListener("pointercancel", pointerCancel);
+      doc.addEventListener("wheel", readingScroll, { passive: true });
       const updateRenderedContent = () => {
         const text = doc.body?.textContent?.trim();
         const imageLabel = doc.querySelector("img")?.getAttribute("alt");
@@ -237,6 +240,7 @@ export function EpubReader({ file, url, downloadUrl, onClose }: EpubReaderProps)
         doc.removeEventListener("pointermove", pointerMove);
         doc.removeEventListener("pointerup", pointerUp);
         doc.removeEventListener("pointercancel", pointerCancel);
+        doc.removeEventListener("wheel", readingScroll);
       }
       current?.removeEventListener("load", onLoad as EventListener);
       current?.removeEventListener("relocate", onRelocate as EventListener);
@@ -249,6 +253,7 @@ export function EpubReader({ file, url, downloadUrl, onClose }: EpubReaderProps)
     trackNavigation,
     url,
     activity,
+    readingScroll,
     restore,
     pointerDown,
     pointerMove,

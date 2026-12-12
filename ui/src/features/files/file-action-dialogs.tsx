@@ -18,6 +18,8 @@ export function FileActionDialogs({
   shareFile,
   onShareClose,
   previewFile,
+  previewFiles,
+  onPreviewNavigate,
   onPreviewClose,
 }: {
   renameFile?: FileEntry;
@@ -36,6 +38,8 @@ export function FileActionDialogs({
   shareFile?: FileEntry;
   onShareClose: () => void;
   previewFile?: FileEntry;
+  previewFiles?: FileEntry[];
+  onPreviewNavigate?: (file: FileEntry) => void;
   onPreviewClose: () => void;
 }) {
   const { t } = useAppLocale();
@@ -128,6 +132,8 @@ export function FileActionDialogs({
       />
       <FilePreviewDialog
         file={previewFile}
+        files={previewFiles}
+        onNavigate={onPreviewNavigate}
         onOpenChange={(open) => {
           if (!open) onPreviewClose();
         }}

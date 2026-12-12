@@ -9,7 +9,7 @@
 
 [data-preview-expanded="true"] [data-preview-chrome] {
   z-index: 40;
-  transition: opacity 160ms ease;
+  transition: none;
 }
 
 [data-preview-expanded="true"] [data-preview-chrome="top"],
@@ -31,10 +31,9 @@
   pointer-events: none;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  [data-preview-expanded="true"] [data-preview-chrome] {
-    transition: none;
-  }
+/* Hidden chrome must not intercept clicks or text selection in the content. */
+[data-preview-expanded="true"][data-preview-controls="false"] [data-preview-chrome] * {
+  pointer-events: none;
 }
 
 /* ─── Font ─── */
@@ -279,26 +278,84 @@ foliate-view::part(foot) {
 }
 
 /* ─── PDF reader: native app chrome, original document colors ─── */
-.pdf-reader {
-  --epdf-accent: var(--accent);
-  --epdf-page-background: #fff;
-  --epdf-page-shadow: 0 2px 12px rgb(0 0 0 / 0.14);
-  --epdf-text-selection: color-mix(in srgb, Highlight 35%, transparent);
-  --epdf-text-selection-handle: var(--accent);
-  --epdf-scrollbar-thumb: color-mix(in oklch, var(--muted) 45%, transparent);
-}
-
 .pdf-stage {
   background: var(--muted-background);
 }
 
-.pdf-reader [data-pdf-page-content] {
-  filter: brightness(var(--pdf-brightness, 1));
+/* Outline rows are navigation items, not pill-shaped action buttons. */
+.pdf-outline-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: 32px;
+  margin-block: 2px;
+  border-radius: 6px;
 }
 
-.pdf-reader select option {
-  background: var(--overlay);
-  color: var(--foreground);
+.pdf-outline-row:hover {
+  background: var(--default);
+}
+
+.pdf-outline-row[data-selected="true"] {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  box-shadow: inset 2px 0 var(--accent);
+}
+
+.pdf-outline-row .pdf-outline-label,
+.pdf-outline-row .pdf-outline-toggle {
+  height: 32px;
+  border-radius: 4px;
+  background: transparent;
+  transform: none;
+}
+
+.pdf-outline-row .pdf-outline-toggle {
+  width: 24px;
+  flex-shrink: 0;
+  padding: 0;
+  color: var(--muted);
+}
+
+.pdf-outline-row .pdf-outline-toggle svg {
+  width: 12px;
+  height: 12px;
+}
+
+.pdf-outline-row .pdf-outline-label {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+  padding: 0 6px 0 2px;
+  text-align: start;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+.pdf-outline-row:has(.pdf-outline-toggle) .pdf-outline-label,
+.pdf-outline-row[data-depth="0"] .pdf-outline-label,
+.pdf-outline-row[data-selected="true"] .pdf-outline-label {
+  font-weight: 600;
+}
+
+.pdf-outline-row[data-selected="true"] .pdf-outline-label {
+  color: var(--accent);
+}
+.pdf-reader .pdfViewer {
+  --page-bg-color: #fff;
+}
+
+/* PDF.js computes page dimensions for a content box, as in its standalone
+   viewer. Tailwind's border-box reset otherwise shrinks the canvas by the
+   page border and forces interpolation even at native device resolution. */
+.pdf-reader .pdfViewer .page {
+  box-sizing: content-box;
+}
+
+/* Filter only rendered page content, never the full scroll surface. */
+.pdf-reader:not([data-pdf-brightness="100"]) .pdfViewer .canvasWrapper {
+  filter: brightness(var(--pdf-brightness, 1));
 }
 
 /* ─── Utilities ─── */

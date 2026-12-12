@@ -25,7 +25,7 @@ const VideoViewer = lazy(() =>
   import("@/components/viewers/video-viewer").then((module) => ({ default: module.VideoViewer })),
 );
 const PdfReader = lazy(() =>
-  import("@/components/viewers/pdf-reader").then((module) => ({ default: module.PdfReader })),
+  import("@/components/viewers/pdfjs-reader").then((module) => ({ default: module.PdfReader })),
 );
 const EpubReader = lazy(() =>
   import("@/components/viewers/epub-reader").then((module) => ({ default: module.EpubReader })),
@@ -46,11 +46,30 @@ export type FilePreviewSource = {
 export function FilePreviewDialog(props: {
   file?: FileEntry;
   source?: FilePreviewSource;
+  files?: FileEntry[];
+  onNavigate?: (file: FileEntry) => void;
   onOpenChange: (open: boolean) => void;
 }) {
   if (!props.file || !viewerKind(props.file)) return null;
+  const files = (props.files || []).filter(
+    (file) => file.kind === "file" && file.status === "active" && isPreviewable(file),
+  );
+  const index = files.findIndex((file) => file.id === props.file?.id);
+  const navigation =
+    index < 0 || !props.onNavigate
+      ? undefined
+      : {
+          index,
+          count: files.length,
+          previous: () => {
+            if (index > 0) props.onNavigate?.(files[index - 1]);
+          },
+          next: () => {
+            if (index < files.length - 1) props.onNavigate?.(files[index + 1]);
+          },
+        };
   return (
-    <PreviewPresentation key={props.file.id}>
+    <PreviewPresentation navigation={navigation}>
       <FilePreviewContent {...props} />
     </PreviewPresentation>
   );
@@ -67,13 +86,25 @@ function FilePreviewContent({
   onOpenChange: (open: boolean) => void;
 }) {
   const closeFrame = useRef<number>(undefined);
-  const { rootProps } = usePreviewPresentation();
+  const { rootProps, expanded } = usePreviewPresentation();
   const { t } = useAppLocale();
   const formatBytes = useFormatBytes();
   const contentUrl = file ? (source?.contentUrl ?? fileContentUrl(file)) : "";
   const downloadUrl = file ? (source?.downloadUrl ?? fileContentUrl(file, true)) : "";
   const kind = file ? viewerKind(file) : undefined;
   const isReader = kind === "pdf" || kind === "ebook";
+  useEffect(() => {
+    if (kind !== "text" || expanded) return;
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (rootProps.ref.current?.querySelector(".find-widget.visible")) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      onOpenChange(false);
+    }
+    window.addEventListener("keydown", handleEscape, true);
+    return () => window.removeEventListener("keydown", handleEscape, true);
+  }, [kind, expanded, rootProps.ref, onOpenChange]);
 
   if (!file || !kind) return null;
 
@@ -133,6 +164,7 @@ function FilePreviewContent({
         <Modal.Container size="full" scroll="inside" className="h-dvh max-h-dvh p-0">
           <Modal.Dialog
             {...rootProps}
+            aria-label={file.name}
             className="h-dvh max-h-dvh w-screen max-w-none overflow-hidden rounded-none bg-background p-0 text-foreground"
           >
             <Modal.Heading className="sr-only">{file.name}</Modal.Heading>
@@ -165,6 +197,7 @@ function FilePreviewContent({
             controls legible in a light theme: the header's glass style is a fixed dark tint. */}
         <Modal.Dialog
           {...rootProps}
+          aria-label={file.name}
           className="dark flex h-dvh max-h-dvh w-screen max-w-none flex-col overflow-hidden rounded-none bg-background p-0 text-foreground"
         >
           <Modal.Header
@@ -215,14 +248,23 @@ function FilePreviewContent({
                 : "bg-[radial-gradient(circle_at_50%_20%,color-mix(in_oklch,var(--muted-background)_70%,transparent),var(--background)_65%)]",
             )}
           >
-            {kind === "image" ? <ImageViewer file={file} url={contentUrl} /> : null}
+            {kind === "image" ? <ImageViewer key={file.id} file={file} url={contentUrl} /> : null}
             {kind === "video" ? (
               <Suspense fallback={<ViewerLoading label={t("preview.loadingVideo")} />}>
-                <VideoViewer file={file} url={contentUrl} embeddedTracks={source?.embeddedTracks} />
+                <VideoViewer
+                  key={file.id}
+                  file={file}
+                  url={contentUrl}
+                  embeddedTracks={source?.embeddedTracks}
+                />
               </Suspense>
             ) : null}
-            {kind === "audio" ? <AudioViewer file={file} url={contentUrl} /> : null}
-            {kind === "text" ? <TextViewer url={contentUrl} /> : null}
+            {kind === "audio" ? <AudioViewer key={file.id} file={file} url={contentUrl} /> : null}
+            {kind === "text" ? (
+              <Suspense fallback={<ViewerLoading label={t("preview.loadingDoc")} />}>
+                <CodeReader key={file.id} name={file.name} url={contentUrl} size={file.size} />
+              </Suspense>
+            ) : null}
           </Modal.Body>
         </Modal.Dialog>
       </Modal.Container>
@@ -297,48 +339,15 @@ function AudioViewer({ file, url }: { file: FileEntry; url: string }) {
   );
 }
 
-function TextViewer({ url }: { url: string }) {
-  const [text, setText] = useState<string>();
-  const [error, setError] = useState<string>();
-  const { t } = useAppLocale();
-  useEffect(() => {
-    const controller = new AbortController();
-    void fetch(url, { signal: controller.signal })
-      .then((response) => response.text())
-      .then((value) => setText(value.slice(0, 1_000_000)))
-      .catch((reason: unknown) => {
-        if (!controller.signal.aborted)
-          setError(reason instanceof Error ? reason.message : t("preview.failed"));
-      });
-    return () => controller.abort();
-  }, [url]);
-  if (error) return <ViewerError message={error} />;
-  if (text === undefined) return <ViewerLoading label={t("preview.loadingDoc")} />;
-  return (
-    <div className="h-full overflow-auto p-4 sm:p-8">
-      <pre className="mx-auto min-h-full max-w-5xl whitespace-pre-wrap rounded-2xl border border-border bg-surface p-5 font-mono text-xs leading-6 shadow-xl sm:p-8">
-        {text}
-      </pre>
-    </div>
-  );
-}
+const CodeReader = lazy(() =>
+  import("./viewers/code-reader").then((module) => ({ default: module.CodeReader })),
+);
 function ViewerLoading({ label }: { label: string }) {
   return (
     <div className="grid h-full place-items-center">
       <div className="text-center">
         <Spinner size="lg" aria-label={label} />
         <p className="mt-3 text-xs text-muted">{label}</p>
-      </div>
-    </div>
-  );
-}
-function ViewerError({ message }: { message: string }) {
-  const { t } = useAppLocale();
-  return (
-    <div className="grid h-full place-items-center p-6 text-center">
-      <div>
-        <p className="font-semibold">{t("preview.unable")}</p>
-        <p className="mt-2 max-w-lg text-sm text-muted">{message}</p>
       </div>
     </div>
   );

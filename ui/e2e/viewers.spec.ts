@@ -122,20 +122,16 @@ async function openPdf(page: Page, theme: "light" | "dark" | "system" = "system"
   await page.goto("/files?view=list");
   await openFile(page, "reader-sample.pdf");
   const dialog = page.getByRole("dialog", { name: "reader-sample.pdf", exact: true });
-  await expect
-    .poll(
-      () =>
-        dialog
-          .locator('[data-pdf-page="1"] img')
-          .first()
-          .evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0),
-      { timeout: 45_000 },
-    )
-    .toBe(true);
+  await expect(dialog.locator('.pdfViewer .page[data-page-number="1"] .textLayer')).toBeVisible({
+    timeout: 45_000,
+  });
+  await expect(
+    dialog.locator('.pdfViewer .page[data-page-number="1"] canvas').first(),
+  ).toBeVisible();
   return dialog;
 }
 
-test("PDFium WASM opens a read-only reader with navigation, search, zoom and thumbnails", async ({
+test("PDF.js opens a read-only reader with navigation, search, zoom and thumbnails", async ({
   page,
 }, testInfo) => {
   const errors: string[] = [];
@@ -143,7 +139,7 @@ test("PDFium WASM opens a read-only reader with navigation, search, zoom and thu
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("request", (request) => requests.push(request.url()));
   const dialog = await openPdf(page);
-  await expect(dialog.locator("iframe,.pdfViewer,[contenteditable=true]")).toHaveCount(0);
+  await expect(dialog.locator("iframe,[contenteditable=true]")).toHaveCount(0);
   const input = dialog.getByRole("textbox", { name: "PDF page number", exact: true });
   await expect(input).toHaveValue("1");
   await dialog.getByRole("button", { name: "Next PDF page", exact: true }).click();
@@ -171,13 +167,89 @@ test("PDFium WASM opens a read-only reader with navigation, search, zoom and thu
     body: await dialog.screenshot({ path: testInfo.outputPath("pdf-reader.png") }),
     contentType: "image/png",
   });
-  expect(requests.some((url) => url.includes(".wasm"))).toBe(true);
+  expect(requests.some((url) => url.includes("pdf.worker"))).toBe(true);
   expect(
-    requests.filter((url) => /pdfcraft|pdfjs|github\.com|cdn\.jsdelivr\.net|unpkg\.com/.test(url)),
+    requests.filter(
+      (url) => /^https?:/.test(url) && new URL(url).origin !== new URL(page.url()).origin,
+    ),
   ).toEqual([]);
   await dialog.getByRole("button", { name: "Close PDF reader", exact: true }).click();
   await expect(dialog).toBeHidden();
   expect(errors).toEqual([]);
+});
+
+test("PDF defaults to fit page and remembers explicit zoom across reopening and reload", async ({
+  page,
+}) => {
+  const dialog = await openPdf(page);
+  const region = dialog.getByRole("region", { name: "PDF document", exact: true });
+  const first = dialog.locator('.pdfViewer .page[data-page-number="1"]');
+  const zoom = dialog.getByRole("button", { name: "PDF zoom options" });
+  const input = dialog.getByRole("textbox", { name: "PDF page number", exact: true });
+  const fits = () =>
+    region.evaluate((node) => {
+      const first = node.querySelector<HTMLElement>(".pdfViewer .page")!;
+      // PDF.js adds transparent decorative page borders outside its fitted content.
+      return (
+        first.clientHeight <= node.clientHeight + 1 && first.clientWidth <= node.clientWidth + 1
+      );
+    });
+  await expect.poll(fits).toBe(true);
+  await zoom.click();
+  await page.getByRole("menuitem", { name: "125%", exact: true }).click();
+  await expect(zoom).toHaveText("125%");
+  await dialog.getByRole("button", { name: "Next PDF page", exact: true }).click();
+  await expect(input).toHaveValue("2");
+  await dialog.getByRole("button", { name: "Close PDF reader", exact: true }).click();
+  await openFile(page, "reader-sample.pdf");
+  await expect(first.locator("canvas").first()).toBeVisible();
+  await expect(zoom).toHaveText("125%");
+  await expect(input).toHaveValue("1");
+  await page.reload();
+  await openFile(page, "reader-sample.pdf");
+  await expect(first.locator("canvas").first()).toBeVisible();
+  await expect(zoom).toHaveText("125%");
+  await zoom.click();
+  await page.getByRole("menuitem", { name: "Fit page", exact: true }).click();
+  await expect.poll(fits).toBe(true);
+  await dialog.getByRole("button", { name: "Close PDF reader", exact: true }).click();
+  await openFile(page, "reader-sample.pdf");
+  await expect(first.locator("canvas").first()).toBeVisible();
+  await expect.poll(fits).toBe(true);
+});
+
+test("preview navigates between PDF and read-only Monaco code without returning to files", async ({
+  page,
+}) => {
+  await installViewerApi(page, []);
+  const codeId = "73333333-3333-4333-8333-333333333333";
+  const source = "const greeting: string = 'hello';\nconsole.log(greeting);";
+  const code = file(codeId, "sample.ts", "text/typescript", source.length);
+  await page.route("**/api/v1/files?**", (route) =>
+    route.fulfill({ json: { items: [files[0], code, files[1]] } }),
+  );
+  const ranges: (string | undefined)[] = [];
+  await page.route(`**/files/${codeId}/content/**`, (route) => {
+    ranges.push(route.request().headers().range);
+    return route.fulfill({ body: source, contentType: "text/plain" });
+  });
+  await page.goto("/files?view=list");
+  await openFile(page, "reader-sample.pdf");
+  const reader = page.getByRole("dialog", { name: "reader-sample.pdf", exact: true });
+  await expect(reader.locator(".pdfViewer canvas").first()).toBeVisible({ timeout: 45_000 });
+  await expect(reader.getByRole("button", { name: "Previous file", exact: true })).toBeDisabled();
+  await reader.getByRole("button", { name: "Next file", exact: true }).click();
+  const editor = page.getByRole("dialog", { name: "sample.ts", exact: true });
+  await expect(editor.locator(".monaco-editor .view-lines")).toContainText("greeting", {
+    timeout: 45_000,
+  });
+  await expect(editor.locator(".monaco-editor")).toHaveCount(1);
+  expect(ranges).toContain("bytes=0-999999");
+  await editor.getByRole("textbox", { name: "Editor content" }).focus();
+  await page.keyboard.type("not editable");
+  await expect(editor.locator(".monaco-editor .view-lines")).not.toContainText("not editable");
+  await editor.getByRole("button", { name: "Previous file", exact: true }).click();
+  await expect(reader.locator(".pdfViewer canvas").first()).toBeVisible({ timeout: 45_000 });
 });
 
 for (const theme of ["light", "dark"] as const) {
@@ -194,7 +266,16 @@ for (const theme of ["light", "dark"] as const) {
       return { header: getComputedStyle(element).backgroundColor, surface };
     });
     expect(colors.header).toBe(colors.surface);
-    await expect(dialog.locator(".pdf-reader")).toHaveCSS("--epdf-page-background", "#fff");
+    await expect
+      .poll(() =>
+        dialog
+          .locator(".pdfViewer .page canvas")
+          .first()
+          .evaluate((canvas: HTMLCanvasElement) =>
+            Array.from(canvas.getContext("2d")!.getImageData(10, 10, 1, 1).data),
+          ),
+      )
+      .toEqual([255, 255, 255, 255]);
   });
 }
 
@@ -236,7 +317,7 @@ test("PDF content errors are visible and retry recovers without a fallback", asy
   await page.goto("/files?view=list");
   await openFile(page, "reader-sample.pdf");
   const dialog = page.getByRole("dialog", { name: "reader-sample.pdf", exact: true });
-  await expect(dialog.getByRole("alert")).toContainText("HTTP 503", { timeout: 45_000 });
+  await expect(dialog.getByRole("alert")).toContainText("503", { timeout: 45_000 });
   fail = false;
   await dialog.getByRole("button", { name: "Try again", exact: true }).click();
   await expect(dialog.getByRole("button", { name: "Next PDF page", exact: true })).toBeEnabled({
@@ -248,10 +329,12 @@ test("PDF content errors are visible and retry recovers without a fallback", asy
 test("PDF text can be selected and copied without enabling editing", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const dialog = await openPdf(page);
-  const box = (await dialog.locator('[data-pdf-page="1"]').boundingBox())!;
-  // The fixture's first word starts at (72, 680) in 612×792 PDF coordinates.
-  await page.mouse.dblclick(box.x + (box.width * 85) / 612, box.y + (box.height * 102) / 792);
-  await dialog.getByRole("button", { name: "Copy", exact: true }).click();
+  const word = dialog
+    .locator('.pdfViewer .page[data-page-number="1"] .textLayer')
+    .getByText(/TelDrive PDF Reader/);
+  const box = (await word.boundingBox())!;
+  await page.mouse.dblclick(box.x + 10, box.y + box.height / 2);
+  await page.keyboard.press("Control+c");
   await expect
     .poll(() => page.evaluate(() => navigator.clipboard.readText()))
     .toContain("TelDrive");
@@ -267,20 +350,72 @@ test("PDF thumbnails and main pages stay virtualized in a long document", async 
   await openFile(page, "reader-sample.pdf");
   const dialog = page.getByRole("dialog", { name: "reader-sample.pdf", exact: true });
   const input = dialog.getByRole("textbox", { name: "PDF page number", exact: true });
-  await expect(input).toBeVisible({ timeout: 45_000 });
+  await expect(dialog.getByRole("button", { name: "Next PDF page", exact: true })).toBeEnabled({
+    timeout: 45_000,
+  });
   await input.fill("240");
   await input.press("Enter");
   await expect(input).toHaveValue("240");
-  await expect(dialog.locator('[data-pdf-page="240"] img').first()).toBeVisible({
+  // The full page number must fit inside the input's content box.
+  expect(
+    await input.evaluate((element: HTMLInputElement) => {
+      const css = getComputedStyle(element);
+      const canvas = document.createElement("canvas");
+      const context = canvas.getContext("2d")!;
+      context.font = css.font;
+      const available =
+        element.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
+      return available - context.measureText(element.value).width;
+    }),
+  ).toBeGreaterThanOrEqual(2);
+  await expect(
+    dialog.locator('.pdfViewer .page[data-page-number="240"] canvas').first(),
+  ).toBeVisible({
     timeout: 20_000,
   });
-  expect(await dialog.locator("[data-pdf-page]").count()).toBeLessThan(15);
+  expect(await dialog.locator(".pdfViewer .page canvas").count()).toBeLessThan(15);
   await dialog.getByRole("button", { name: "Toggle PDF sidebar", exact: true }).first().click();
   await dialog.getByRole("tab", { name: "Pages", exact: true }).click();
   await expect(dialog.getByRole("button", { name: "Go to page 240", exact: true })).toBeVisible();
   expect(await dialog.getByRole("button", { name: /^Go to page/ }).count()).toBeLessThan(20);
 });
 
+test("PDF keyboard navigation works in reading and presentation modes without stealing input keys", async ({
+  page,
+}) => {
+  const dialog = await openPdf(page);
+  const input = dialog.getByRole("textbox", { name: "PDF page number", exact: true });
+  const region = dialog.getByRole("region", { name: "PDF document", exact: true });
+  await region.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(input).toHaveValue("2");
+  await page.keyboard.press("ArrowDown");
+  await expect(input).toHaveValue("2");
+  await page.keyboard.press("ArrowLeft");
+  await expect(input).toHaveValue("1");
+  await page.keyboard.press("ArrowUp");
+  await expect(input).toHaveValue("1");
+  await input.focus();
+  await input.press("ArrowRight");
+  await expect(input).toHaveValue("1");
+  await input.press("Enter");
+  await expect(region).toBeFocused();
+  await page.keyboard.press("PageDown");
+  await expect(input).toHaveValue("2");
+  await dialog.getByRole("button", { name: "Search in PDF", exact: true }).click();
+  const search = dialog.getByRole("textbox", { name: "Find in PDF", exact: true });
+  await search.fill("not a matching query");
+  await search.press("ArrowLeft");
+  await expect(input).toHaveValue("2");
+  await dialog.getByRole("button", { name: "Close PDF search", exact: true }).click();
+  await dialog.getByRole("button", { name: "Expand preview", exact: true }).click();
+  await region.focus();
+  await page.keyboard.press("ArrowUp");
+  await expect(input).toHaveValue("1");
+  await page.keyboard.press("ArrowDown");
+  await expect(input).toHaveValue("2");
+  await expect(dialog).toHaveAttribute("data-preview-controls", "false");
+});
 test("native PDF outline expands sections and navigates without replacing thumbnails", async ({
   page,
 }) => {
@@ -314,15 +449,39 @@ test("native PDF outline expands sections and navigates without replacing thumbn
     expect(box.x + box.width).toBeLessThanOrEqual(outlineBox!.x + outlineBox!.width);
   }
   await expect(dialog.getByRole("button", { name: "Section 1.2", exact: true })).toBeVisible();
+  const chapter = dialog.getByRole("button", { name: "Chapter 1", exact: true });
+  const section = dialog.getByRole("button", { name: "Section 1.2", exact: true });
+  const chapterRow = chapter.locator("..");
+  const sectionRow = section.locator("..");
+  await expect(chapterRow).toHaveAttribute("data-depth", "0");
+  await expect(sectionRow).toHaveAttribute("data-depth", "1");
+  expect((await section.boundingBox())!.x).toBeGreaterThan((await chapter.boundingBox())!.x);
+  await expect(section).toHaveCSS("height", "32px");
+  await expect(section).toHaveCSS("border-radius", "4px");
   await dialog.getByRole("button", { name: "Collapse Chapter 1", exact: true }).click();
   await expect(dialog.getByRole("button", { name: "Section 1.2", exact: true })).toHaveCount(0);
   await dialog.getByRole("button", { name: "Expand Chapter 1", exact: true }).click();
   await dialog.getByRole("button", { name: "Section 1.2", exact: true }).click();
   await expect(input).toHaveValue("2");
+  // PDF.js may transfer focus to the destination page's text layer once rendered.
+  await expect
+    .poll(() =>
+      dialog
+        .getByRole("region", { name: "PDF document", exact: true })
+        .evaluate((element) => element.contains(document.activeElement)),
+    )
+    .toBe(true);
+  await page.keyboard.press("ArrowLeft");
+  await expect(input).toHaveValue("1");
+  await page.keyboard.press("ArrowRight");
+  await expect(input).toHaveValue("2");
   if ((page.viewportSize()?.width ?? 0) < 640) {
     await expect(dialog.getByRole("tab", { name: "Outline", exact: true })).toHaveCount(0);
     await toggle.click();
   }
+  await expect(
+    dialog.getByRole("button", { name: "Section 1.2", exact: true }).locator(".."),
+  ).toHaveAttribute("data-selected", "true");
   await dialog.getByRole("tab", { name: "Pages", exact: true }).click();
   expect((await sidebar.boundingBox())!.width).toBe(outlineBox!.width);
   expect(await sidebar.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
@@ -339,6 +498,104 @@ test("native PDF outline shows an empty state without blocking the reader", asyn
   await expect(dialog.getByText("This PDF has no outline", { exact: true })).toBeVisible();
   await dialog.getByRole("tab", { name: "Pages", exact: true }).click();
   await expect(dialog.getByRole("button", { name: "Go to page 1", exact: true })).toBeVisible();
+});
+
+test.describe("PDF sharpness and presentation", () => {
+  test.use({
+    viewport: { width: 800, height: 600 },
+    screen: { width: 800, height: 600 },
+    deviceScaleFactor: 1,
+  });
+
+  test("zoomed pages retain native pixel resolution even on a small display", async ({ page }) => {
+    const dialog = await openPdf(page);
+    await dialog.getByRole("button", { name: "PDF zoom options" }).click();
+    await page.getByRole("menuitem", { name: "125%", exact: true }).click();
+    await expect(dialog.getByRole("button", { name: "PDF zoom options" })).toHaveText("125%");
+    await dialog.getByRole("button", { name: "PDF zoom options" }).click();
+    await page.getByRole("menuitem", { name: "150%", exact: true }).click();
+    const canvas = dialog
+      .locator('.pdfViewer .page[data-page-number="1"] .canvasWrapper canvas:not(.detailView)')
+      .first();
+    await expect
+      .poll(() =>
+        canvas.evaluate((node: HTMLCanvasElement) => {
+          const box = node.getBoundingClientRect();
+          return Math.max(
+            Math.abs(node.width - box.width * devicePixelRatio),
+            Math.abs(node.height - box.height * devicePixelRatio),
+          );
+        }),
+      )
+      .toBeLessThanOrEqual(1);
+    await expect(dialog.locator('.pdfViewer .page[data-page-number="1"]')).toHaveCSS(
+      "box-sizing",
+      "content-box",
+    );
+  });
+
+  test("expanded PDF hides immediately and stays hidden during wheel scrolling", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    const dialog = await openPdf(page);
+    await dialog.getByRole("button", { name: "Expand preview", exact: true }).click();
+    const header = dialog.locator("[data-pdf-header]");
+    expect(await header.evaluate((node) => getComputedStyle(node).opacity)).toBe("0");
+    const stage = dialog.locator(".pdf-stage");
+    await stage.hover({ position: { x: 20, y: 250 } });
+    await expect(dialog).toHaveAttribute("data-preview-controls", "false");
+    await page.mouse.move(795, 80);
+    await expect(dialog).toHaveAttribute("data-preview-controls", "false");
+    await page.mouse.move(40, 80);
+    await expect(dialog).toHaveAttribute("data-preview-controls", "true");
+    await page.waitForTimeout(2700);
+    await expect(dialog).toHaveAttribute("data-preview-controls", "true");
+    await page.mouse.move(40, 250);
+    await expect(dialog).toHaveAttribute("data-preview-controls", "false", { timeout: 500 });
+    await page.keyboard.press("Tab");
+    await expect(dialog).toHaveAttribute("data-preview-controls", "true");
+    const scroll = stage.locator("div.overflow-auto").first();
+    const before = await scroll.evaluate((node) => node.scrollTop);
+    await page.mouse.wheel(0, 350);
+    await expect.poll(() => scroll.evaluate((node) => node.scrollTop)).toBeGreaterThan(before);
+    await expect(dialog).toHaveAttribute("data-preview-controls", "false", { timeout: 500 });
+    await page.mouse.wheel(0, 100);
+    await expect(dialog).toHaveAttribute("data-preview-controls", "false");
+    await page.mouse.move(40, 250);
+    await expect(dialog).toHaveAttribute("data-preview-controls", "false");
+    await page.mouse.move(40, 80);
+    await expect(dialog).toHaveAttribute("data-preview-controls", "true");
+    await dialog.getByRole("button", { name: "Restore preview", exact: true }).click();
+    await expect(dialog).toHaveAttribute("data-preview-expanded", "false");
+  });
+});
+
+test.describe("PDF rendering on a fractional DPI display", () => {
+  test.use({
+    viewport: { width: 1440, height: 900 },
+    screen: { width: 1440, height: 900 },
+    deviceScaleFactor: 1.25,
+  });
+  test("PDF canvas matches the physical pixel dimensions at 150% zoom", async ({ page }) => {
+    const dialog = await openPdf(page);
+    await dialog.getByRole("button", { name: "PDF zoom options" }).click();
+    await page.getByRole("menuitem", { name: "150%", exact: true }).click();
+    const canvas = dialog
+      .locator('.pdfViewer .page[data-page-number="1"] .canvasWrapper canvas:not(.detailView)')
+      .first();
+    await expect
+      .poll(() =>
+        canvas.evaluate((node: HTMLCanvasElement) => {
+          const box = node.getBoundingClientRect();
+          return Math.max(
+            Math.abs(node.width - box.width * devicePixelRatio),
+            Math.abs(node.height - box.height * devicePixelRatio),
+          );
+        }),
+      )
+      .toBeLessThanOrEqual(1);
+  });
 });
 
 test("expanded PDF reuses its toolbar, preserves the page, and reveals controls without shifting content", async ({
@@ -361,7 +618,7 @@ test("expanded PDF reuses its toolbar, preserves the page, and reveals controls 
   await expect(dialog).toHaveAttribute("data-preview-controls", "false", { timeout: 6000 });
   const hiddenBox = await stage.boundingBox();
   await expect(dialog.locator("[data-pdf-header]")).toHaveCSS("opacity", "0");
-  await page.mouse.move(40, 220);
+  await page.mouse.move(40, 10);
   await expect(dialog).toHaveAttribute("data-preview-controls", "true");
   await expect(dialog.locator("[data-pdf-header]")).toHaveCSS("top", "0px");
   await expect(dialog.locator("[data-pdf-toolbar]")).toHaveCSS("top", "64px");
@@ -388,6 +645,7 @@ test("expanded preview keeps controls for open menus and keyboard focus", async 
   const dialog = await openPdf(page);
   await dialog.getByRole("button", { name: "Expand preview", exact: true }).click();
   await page.mouse.move(30, 300);
+  await page.mouse.move(30, 10);
   await expect(dialog).toHaveAttribute("data-preview-controls", "true");
   await dialog.getByRole("button", { name: "Brightness", exact: true }).click();
   const popover = page
@@ -400,6 +658,8 @@ test("expanded preview keeps controls for open menus and keyboard focus", async 
   await page.keyboard.press("Escape");
   await expect(popover).toBeHidden();
   await expect(dialog).toHaveAttribute("data-preview-expanded", "true");
+  await page.mouse.move(40, 320);
+  await expect(dialog).toHaveAttribute("data-preview-controls", "false");
   await page.keyboard.press("Tab");
   await dialog.getByRole("button", { name: "Restore preview", exact: true }).focus();
   await page.waitForTimeout(3000);
@@ -440,7 +700,7 @@ test("expanded ebook reuses header and footer without reopening the publication"
     await bookBody.tap({ position: { x: 20, y: 100 } });
     await expect(dialog).toHaveAttribute("data-preview-controls", "false");
   }
-  await bookBody.press("Shift");
+  await bookBody.press("Tab");
   await expect(dialog).toHaveAttribute("data-preview-controls", "true");
   await bookBody.press("Escape");
   await expect(dialog).toHaveAttribute("data-preview-expanded", "false");
@@ -498,13 +758,32 @@ for (const [extension, mime] of [
     await expect(dialog.locator('[data-preview-chrome="top"]')).toHaveCSS("opacity", "0");
     await page.mouse.move(10, 300);
     await expect(dialog).toHaveAttribute("data-preview-controls", "false", { timeout: 6000 });
-    if (testInfo.project.name === "mobile" && extension !== "webm" && extension !== "wav") {
-      await page.touchscreen.tap(10, 300);
+    const header = dialog.locator('[data-preview-chrome="top"]');
+    const headerBox = (await header.boundingBox())!;
+    await page.mouse.move(headerBox.x + 20, headerBox.y + 20);
+    await expect(dialog).toHaveAttribute("data-preview-controls", "true");
+    await page.waitForTimeout(2700);
+    await expect(dialog).toHaveAttribute("data-preview-controls", "true");
+    await page.mouse.move(10, 300);
+    await expect(dialog).toHaveAttribute("data-preview-controls", "false");
+    if (extension === "svg") {
+      const floating = (await dialog.locator('[data-preview-chrome="floating"]').boundingBox())!;
+      await page.mouse.move(floating.x + floating.width / 2, floating.y + floating.height / 2);
       await expect(dialog).toHaveAttribute("data-preview-controls", "true");
-      await page.touchscreen.tap(10, 300);
+      await page.mouse.move(10, 300);
       await expect(dialog).toHaveAttribute("data-preview-controls", "false");
     }
-    await page.keyboard.press("Shift");
+    if (testInfo.project.name === "mobile") {
+      const x = extension === "webm" ? headerBox.x + 20 : 10;
+      const y = extension === "webm" ? headerBox.y + 20 : 300;
+      await page.touchscreen.tap(x, y);
+      await expect(dialog).toHaveAttribute("data-preview-controls", "true");
+      if (extension !== "webm") {
+        await page.touchscreen.tap(x, y);
+        await expect(dialog).toHaveAttribute("data-preview-controls", "false");
+      }
+    }
+    await page.keyboard.press("Tab");
     await expect(dialog).toHaveAttribute("data-preview-controls", "true");
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveAttribute("data-preview-expanded", "false");
@@ -765,7 +1044,7 @@ test("PDF brightness dims only the page and persists without reopening the docum
   await slider.press("Home");
   await expect(slider).toHaveValue("50");
   await expect(dialog.locator("[data-pdf-reader]")).toHaveAttribute("data-pdf-brightness", "50");
-  await expect(dialog.locator("[data-pdf-page-content]").first()).toHaveCSS(
+  await expect(dialog.locator(".pdfViewer .canvasWrapper").first()).toHaveCSS(
     "filter",
     "brightness(0.5)",
   );
@@ -876,7 +1155,7 @@ test("document cache never serves cached bytes after access is revoked", async (
   denied = true;
   await openFile(page, "reader-sample.pdf");
   await expect(page.getByRole("alert")).toContainText("HTTP 403");
-  await expect(page.locator("[data-pdf-page]")).toHaveCount(0);
+  await expect(page.locator(".pdfViewer .page canvas")).toHaveCount(0);
   expect(await cachedDocuments(page)).toHaveLength(0);
 });
 
