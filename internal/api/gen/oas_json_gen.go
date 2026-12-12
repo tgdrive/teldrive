@@ -10425,13 +10425,18 @@ func (s *FileBrowserPreferences) encodeFields(e *jx.Encoder) {
 		e.FieldStart("thumbnailWidth")
 		e.Int32(s.ThumbnailWidth)
 	}
+	{
+		e.FieldStart("showEncryptionIndicator")
+		e.Bool(s.ShowEncryptionIndicator)
+	}
 }
 
-var jsonFieldsNameOfFileBrowserPreferences = [4]string{
+var jsonFieldsNameOfFileBrowserPreferences = [5]string{
 	0: "sort",
 	1: "order",
 	2: "thumbnails",
 	3: "thumbnailWidth",
+	4: "showEncryptionIndicator",
 }
 
 // Decode decodes FileBrowserPreferences from json.
@@ -10487,6 +10492,18 @@ func (s *FileBrowserPreferences) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"thumbnailWidth\"")
 			}
+		case "showEncryptionIndicator":
+			requiredBitSet[0] |= 1 << 4
+			if err := func() error {
+				v, err := d.Bool()
+				s.ShowEncryptionIndicator = bool(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"showEncryptionIndicator\"")
+			}
 		default:
 			return d.Skip()
 		}
@@ -10497,7 +10514,7 @@ func (s *FileBrowserPreferences) Decode(d *jx.Decoder) error {
 	// Validate required fields.
 	var failures []validate.FieldError
 	for i, mask := range [1]uint8{
-		0b00001111,
+		0b00011111,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -10576,13 +10593,20 @@ func (s *FileBrowserPreferencesUpdate) encodeFields(e *jx.Encoder) {
 			s.ThumbnailWidth.Encode(e)
 		}
 	}
+	{
+		if s.ShowEncryptionIndicator.Set {
+			e.FieldStart("showEncryptionIndicator")
+			s.ShowEncryptionIndicator.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfFileBrowserPreferencesUpdate = [4]string{
+var jsonFieldsNameOfFileBrowserPreferencesUpdate = [5]string{
 	0: "sort",
 	1: "order",
 	2: "thumbnails",
 	3: "thumbnailWidth",
+	4: "showEncryptionIndicator",
 }
 
 // Decode decodes FileBrowserPreferencesUpdate from json.
@@ -10632,6 +10656,16 @@ func (s *FileBrowserPreferencesUpdate) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"thumbnailWidth\"")
+			}
+		case "showEncryptionIndicator":
+			if err := func() error {
+				s.ShowEncryptionIndicator.Reset()
+				if err := s.ShowEncryptionIndicator.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"showEncryptionIndicator\"")
 			}
 		default:
 			return d.Skip()

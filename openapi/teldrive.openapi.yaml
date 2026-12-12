@@ -6545,6 +6545,7 @@ components:
         - order
         - thumbnails
         - thumbnailWidth
+        - showEncryptionIndicator
       properties:
         sort:
           $ref: "#/components/schemas/FileBrowserSort"
@@ -6560,6 +6561,10 @@ components:
           maximum: 1024
           description: Standard-density image width; high-DPI images use twice this width.
             Default 208.
+        showEncryptionIndicator:
+          type: boolean
+          description: Show a lock icon next to encrypted files in list and grid views.
+            Enabled by default.
     ThemePreference:
       type: string
       enum:
@@ -6737,6 +6742,8 @@ components:
           format: int32
           minimum: 64
           maximum: 1024
+        showEncryptionIndicator:
+          type: boolean
     AppearancePreferencesUpdate:
       type: object
       properties:

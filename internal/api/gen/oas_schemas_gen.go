@@ -4070,6 +4070,8 @@ type FileBrowserPreferences struct {
 	Thumbnails bool `json:"thumbnails"`
 	// Standard-density image width; high-DPI images use twice this width. Default 208.
 	ThumbnailWidth int32 `json:"thumbnailWidth"`
+	// Show a lock icon next to encrypted files in list and grid views. Enabled by default.
+	ShowEncryptionIndicator bool `json:"showEncryptionIndicator"`
 }
 
 // GetSort returns the value of Sort.
@@ -4092,6 +4094,11 @@ func (s *FileBrowserPreferences) GetThumbnailWidth() int32 {
 	return s.ThumbnailWidth
 }
 
+// GetShowEncryptionIndicator returns the value of ShowEncryptionIndicator.
+func (s *FileBrowserPreferences) GetShowEncryptionIndicator() bool {
+	return s.ShowEncryptionIndicator
+}
+
 // SetSort sets the value of Sort.
 func (s *FileBrowserPreferences) SetSort(val FileBrowserSort) {
 	s.Sort = val
@@ -4112,12 +4119,18 @@ func (s *FileBrowserPreferences) SetThumbnailWidth(val int32) {
 	s.ThumbnailWidth = val
 }
 
+// SetShowEncryptionIndicator sets the value of ShowEncryptionIndicator.
+func (s *FileBrowserPreferences) SetShowEncryptionIndicator(val bool) {
+	s.ShowEncryptionIndicator = val
+}
+
 // Ref: #/components/schemas/FileBrowserPreferencesUpdate
 type FileBrowserPreferencesUpdate struct {
-	Sort           OptFileBrowserSort `json:"sort"`
-	Order          OptSortOrder       `json:"order"`
-	Thumbnails     OptBool            `json:"thumbnails"`
-	ThumbnailWidth OptInt32           `json:"thumbnailWidth"`
+	Sort                    OptFileBrowserSort `json:"sort"`
+	Order                   OptSortOrder       `json:"order"`
+	Thumbnails              OptBool            `json:"thumbnails"`
+	ThumbnailWidth          OptInt32           `json:"thumbnailWidth"`
+	ShowEncryptionIndicator OptBool            `json:"showEncryptionIndicator"`
 }
 
 // GetSort returns the value of Sort.
@@ -4140,6 +4153,11 @@ func (s *FileBrowserPreferencesUpdate) GetThumbnailWidth() OptInt32 {
 	return s.ThumbnailWidth
 }
 
+// GetShowEncryptionIndicator returns the value of ShowEncryptionIndicator.
+func (s *FileBrowserPreferencesUpdate) GetShowEncryptionIndicator() OptBool {
+	return s.ShowEncryptionIndicator
+}
+
 // SetSort sets the value of Sort.
 func (s *FileBrowserPreferencesUpdate) SetSort(val OptFileBrowserSort) {
 	s.Sort = val
@@ -4158,6 +4176,11 @@ func (s *FileBrowserPreferencesUpdate) SetThumbnails(val OptBool) {
 // SetThumbnailWidth sets the value of ThumbnailWidth.
 func (s *FileBrowserPreferencesUpdate) SetThumbnailWidth(val OptInt32) {
 	s.ThumbnailWidth = val
+}
+
+// SetShowEncryptionIndicator sets the value of ShowEncryptionIndicator.
+func (s *FileBrowserPreferencesUpdate) SetShowEncryptionIndicator(val OptBool) {
+	s.ShowEncryptionIndicator = val
 }
 
 // Sort keys offered by the web file browser; a subset of FileSort.

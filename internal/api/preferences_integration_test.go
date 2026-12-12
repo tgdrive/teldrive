@@ -29,10 +29,11 @@ type preferencesResponse struct {
 		PreferredPartSize int64  `json:"preferredPartSize"`
 	} `json:"uploads"`
 	Files struct {
-		Sort           string `json:"sort"`
-		Order          string `json:"order"`
-		Thumbnails     bool   `json:"thumbnails"`
-		ThumbnailWidth int32  `json:"thumbnailWidth"`
+		Sort                    string `json:"sort"`
+		Order                   string `json:"order"`
+		Thumbnails              bool   `json:"thumbnails"`
+		ThumbnailWidth          int32  `json:"thumbnailWidth"`
+		ShowEncryptionIndicator bool   `json:"showEncryptionIndicator"`
 	} `json:"files"`
 	Appearance struct {
 		Theme                  string  `json:"theme"`
@@ -99,6 +100,9 @@ func TestUserPreferencesPersistPerUserWithPartialUpdates(t *testing.T) {
 	if !defaults.Files.Thumbnails || defaults.Files.ThumbnailWidth != 208 {
 		t.Fatalf("thumbnail defaults = %+v", defaults.Files)
 	}
+	if !defaults.Files.ShowEncryptionIndicator {
+		t.Fatalf("encryption indicator default = %+v", defaults.Files)
+	}
 	if _, err := db.Pool.Exec(ctx, `UPDATE user_preferences SET preferences = preferences || '{"future":{"precise":9007199254740993}}'::jsonb WHERE user_id=1001`); err != nil {
 		t.Fatal(err)
 	}
@@ -156,8 +160,17 @@ func TestUserPreferencesPersistPerUserWithPartialUpdates(t *testing.T) {
 	if status, saved := request("owner-token", http.MethodGet, ""); status != http.StatusOK || saved.Files.Thumbnails || saved.Files.ThumbnailWidth != 320 {
 		t.Fatalf("thumbnail preferences not persisted: %d %+v", status, saved.Files)
 	}
-	if status, other := request("other-token", http.MethodGet, ""); status != http.StatusOK || other.Uploads.Encryption || other.UpdatedAt != nil || !other.Files.Thumbnails || other.Files.ThumbnailWidth != 208 {
+	if status, other := request("other-token", http.MethodGet, ""); status != http.StatusOK || other.Uploads.Encryption || other.UpdatedAt != nil || !other.Files.Thumbnails || other.Files.ThumbnailWidth != 208 || !other.Files.ShowEncryptionIndicator {
 		t.Fatalf("other user preferences = %d %+v", status, other)
+	}
+	if status, saved := request("owner-token", http.MethodPatch, `{"files":{"showEncryptionIndicator":false}}`); status != http.StatusOK || saved.Files.ShowEncryptionIndicator {
+		t.Fatalf("encryption indicator PATCH = %d %+v", status, saved.Files)
+	}
+	if status, saved := request("owner-token", http.MethodPatch, `{"files":{"order":"asc"}}`); status != http.StatusOK || saved.Files.ShowEncryptionIndicator {
+		t.Fatalf("encryption indicator lost after unrelated patch: %d %+v", status, saved.Files)
+	}
+	if status, saved := request("owner-token", http.MethodGet, ""); status != http.StatusOK || saved.Files.ShowEncryptionIndicator {
+		t.Fatalf("encryption indicator not persisted: %d %+v", status, saved.Files)
 	}
 
 	// Reading the audio tracks and subtitles inside files is an account setting, off by default, kept

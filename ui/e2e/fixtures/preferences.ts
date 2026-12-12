@@ -17,6 +17,7 @@ export type Preferences = {
     order: "asc" | "desc";
     thumbnails: boolean;
     thumbnailWidth: number;
+    showEncryptionIndicator: boolean;
   };
   appearance: {
     theme: "system" | "light" | "dark";
@@ -51,7 +52,13 @@ function defaultPreferences(): Preferences {
       concurrency: 3,
       preferredPartSize: 512 * MiB,
     },
-    files: { sort: "name", order: "asc", thumbnails: true, thumbnailWidth: 208 },
+    files: {
+      sort: "name",
+      order: "asc",
+      thumbnails: true,
+      thumbnailWidth: 208,
+      showEncryptionIndicator: true,
+    },
     appearance: { theme: "system", embeddedTracks: false, embeddedTracksOnShares: false },
   };
 }

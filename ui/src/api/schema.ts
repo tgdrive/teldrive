@@ -1711,6 +1711,8 @@ export interface components {
              * @description Standard-density image width; high-DPI images use twice this width. Default 208.
              */
             thumbnailWidth: number;
+            /** @description Show a lock icon next to encrypted files in list and grid views. Enabled by default. */
+            showEncryptionIndicator: boolean;
         };
         /** @enum {string} */
         ThemePreference: "system" | "light" | "dark";
@@ -1785,6 +1787,7 @@ export interface components {
             thumbnails?: boolean;
             /** Format: int32 */
             thumbnailWidth?: number;
+            showEncryptionIndicator?: boolean;
         };
         AppearancePreferencesUpdate: {
             theme?: components["schemas"]["ThemePreference"];

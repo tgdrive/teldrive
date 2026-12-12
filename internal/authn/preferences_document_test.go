@@ -67,3 +67,22 @@ func TestThumbnailPreferencesDefaultAndExplicitFalse(t *testing.T) {
 		}
 	}
 }
+
+func TestEncryptionIndicatorPreferenceDefaultAndExplicitFalse(t *testing.T) {
+	for _, document := range []string{`{}`, `{"files":{"sort":"size"}}`} {
+		prefs, err := decodePreferences(&sqlcgen.UserPreference{Preferences: []byte(document)})
+		if err != nil || !prefs.Files.ShowEncryptionIndicator {
+			t.Fatalf("old document=%s prefs=%+v err=%v", document, prefs, err)
+		}
+	}
+	prefs, err := decodePreferences(&sqlcgen.UserPreference{Preferences: []byte(`{"files":{"showEncryptionIndicator":false}}`)})
+	if err != nil || prefs.Files.ShowEncryptionIndicator {
+		t.Fatalf("explicit preferences=%+v err=%v", prefs, err)
+	}
+	off := false
+	patch := PreferencesUpdate{FileShowEncryptionIndicator: &off}.documentPatch()
+	files, ok := patch["files"].(map[string]any)
+	if !ok || files["showEncryptionIndicator"] != false {
+		t.Fatalf("patch does not carry explicit false: %+v", patch)
+	}
+}

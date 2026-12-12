@@ -114,6 +114,27 @@ function AppearanceSettings() {
           </NumberField>
         </SettingsRow>
       </SettingsSection>
+      <SettingsSection
+        title={t("appearance.encryptionTitle")}
+        description={t("appearance.encryptionDescription")}
+      >
+        <SettingsRow label={t("appearance.encryptionLabel")}>
+          <Switch
+            aria-label={t("appearance.encryptionLabel")}
+            isSelected={files?.showEncryptionIndicator ?? true}
+            onChange={(showEncryptionIndicator) =>
+              updatePreferences({ files: { showEncryptionIndicator } })
+            }
+          >
+            <Switch.Content>
+              <Switch.Control>
+                <Switch.Thumb />
+              </Switch.Control>
+              <Label>{t("appearance.encryptionLabel")}</Label>
+            </Switch.Content>
+          </Switch>
+        </SettingsRow>
+      </SettingsSection>
     </div>
   );
 }

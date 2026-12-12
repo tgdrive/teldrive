@@ -189,7 +189,8 @@ function FilePreviewContent({
                 {file.name}
               </Modal.Heading>
               <p className="truncate text-[11px] text-muted">
-                {formatLabel(kind, t)} · {formatBytes(file.size || 0)}
+                {formatLabel(kind, t)} · {formatBytes(file.size || 0)} ·{" "}
+                {file.encryption ? t("browser.encrypted") : t("browser.notEncrypted")}
               </p>
             </div>
             <PreviewExpandButton />

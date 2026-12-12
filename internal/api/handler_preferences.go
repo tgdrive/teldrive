@@ -97,6 +97,9 @@ func (h *Handler) UpdateUserPreferences(ctx context.Context, req *gen.UserPrefer
 		if value, ok := files.ThumbnailWidth.Get(); ok {
 			update.FileThumbnailWidth = &value
 		}
+		if value, ok := files.ShowEncryptionIndicator.Get(); ok {
+			update.FileShowEncryptionIndicator = &value
+		}
 		if value, ok := files.Sort.Get(); ok {
 			sort := string(value)
 			update.FileSort = &sort
@@ -138,10 +141,11 @@ func userPreferences(row *authn.Preferences) *gen.UserPreferences {
 			PreferredPartSize: row.Uploads.PreferredPartSize,
 		},
 		Files: gen.FileBrowserPreferences{
-			Thumbnails:     row.Files.Thumbnails,
-			ThumbnailWidth: row.Files.ThumbnailWidth,
-			Sort:           gen.FileBrowserSort(row.Files.Sort),
-			Order:          gen.SortOrder(row.Files.Order),
+			Thumbnails:              row.Files.Thumbnails,
+			ThumbnailWidth:          row.Files.ThumbnailWidth,
+			ShowEncryptionIndicator: row.Files.ShowEncryptionIndicator,
+			Sort:                    gen.FileBrowserSort(row.Files.Sort),
+			Order:                   gen.SortOrder(row.Files.Order),
 		},
 		Appearance: gen.AppearancePreferences{
 			Theme:                  gen.ThemePreference(row.Appearance.Theme),

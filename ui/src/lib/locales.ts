@@ -30,6 +30,12 @@ export const STRINGS: Record<AppLocale, Record<string, string>> = {
     "appearance.thumbnailWidth": "Thumbnail width (pixels)",
     "appearance.thumbnailWidthHint":
       "64–1024 pixels. High-DPI screens request twice this width. Tile size is unchanged.",
+    "appearance.encryptionTitle": "Encrypted files",
+    "appearance.encryptionDescription":
+      "Mark encrypted files with a lock icon in list and grid views. Saved to your account.",
+    "appearance.encryptionLabel": "Show encryption indicator",
+    "browser.encrypted": "Encrypted",
+    "browser.notEncrypted": "Not encrypted",
     "nav.files": "Files",
     "nav.recent": "Recent",
     "nav.bookmarks": "Bookmarks",
@@ -628,13 +634,11 @@ export const STRINGS: Record<AppLocale, Record<string, string>> = {
     "manager.conflictTitle": "Item already exists",
     "manager.conflictDesc":
       "Folders merge; other files stay unchanged. Replaced files go to Trash.",
-    "manager.conflictHint":
-      "Choose how to handle matching files. Applies to all conflicts.",
+    "manager.conflictHint": "Choose how to handle matching files. Applies to all conflicts.",
     "manager.conflictKeep": "Keep both",
     "manager.conflictSkip": "Skip matching files",
     "manager.skippedMove": "Move completed. Matching files remain at the source.",
-    "manager.conflictSkipHint":
-      "Skipped files stay at the source.",
+    "manager.conflictSkipHint": "Skipped files stay at the source.",
     "manager.conflictReplace": "Merge folders / replace files",
     "manager.createIn": "Create a folder inside {path}.",
     "search.noMatch": "No matching files",
@@ -895,8 +899,7 @@ export const STRINGS: Record<AppLocale, Record<string, string>> = {
     "bots.tokensDesc": "Tokens are sent only to your Teldrive server and are never shown again.",
     "bots.addBtn": "Add bots",
     "bots.configured": "Configured bots",
-    "bots.configuredDesc":
-      "Healthy enabled bots are used automatically.",
+    "bots.configuredDesc": "Healthy enabled bots are used automatically.",
     "bots.provisionAll": "Provision all bots",
     "bots.enabled": "Enabled",
     "bots.disabled": "Disabled",
@@ -1084,6 +1087,12 @@ export const STRINGS: Record<AppLocale, Record<string, string>> = {
     "appearance.thumbnailWidth": "Ancho de miniatura (píxeles)",
     "appearance.thumbnailWidthHint":
       "64–1024 píxeles. Las pantallas de alta densidad solicitan el doble. El tamaño de las tarjetas no cambia.",
+    "appearance.encryptionTitle": "Archivos cifrados",
+    "appearance.encryptionDescription":
+      "Marcar los archivos cifrados con un candado en las vistas de lista y cuadrícula. Se guarda en tu cuenta.",
+    "appearance.encryptionLabel": "Mostrar indicador de cifrado",
+    "browser.encrypted": "Cifrado",
+    "browser.notEncrypted": "Sin cifrar",
     "nav.files": "Archivos",
     "nav.recent": "Recientes",
     "nav.bookmarks": "Guardados",
@@ -1690,8 +1699,7 @@ export const STRINGS: Record<AppLocale, Record<string, string>> = {
     "manager.conflictSkip": "Omitir archivos coincidentes",
     "manager.skippedMove":
       "Movimiento completado. Los archivos coincidentes permanecen en el origen.",
-    "manager.conflictSkipHint":
-      "Los archivos omitidos permanecen en el origen.",
+    "manager.conflictSkipHint": "Los archivos omitidos permanecen en el origen.",
     "manager.conflictReplace": "Combinar carpetas / reemplazar archivos",
     "manager.createIn": "Crea una carpeta dentro de {path}.",
     "search.noMatch": "Sin archivos coincidentes",
@@ -1953,8 +1961,7 @@ export const STRINGS: Record<AppLocale, Record<string, string>> = {
       "Los tokens solo se envían a tu servidor Teldrive y no se muestran de nuevo.",
     "bots.addBtn": "Añadir bots",
     "bots.configured": "Bots configurados",
-    "bots.configuredDesc":
-      "Los bots sanos activados se usan automáticamente.",
+    "bots.configuredDesc": "Los bots sanos activados se usan automáticamente.",
     "bots.provisionAll": "Aprovisionar todos los bots",
     "bots.enabled": "Activado",
     "bots.disabled": "Desactivado",
@@ -2140,6 +2147,12 @@ export const STRINGS: Record<AppLocale, Record<string, string>> = {
     "appearance.thumbnailWidth": "Largura da miniatura (pixels)",
     "appearance.thumbnailWidthHint":
       "64–1024 pixels. Telas de alta densidade solicitam o dobro. O tamanho dos cartões não muda.",
+    "appearance.encryptionTitle": "Arquivos criptografados",
+    "appearance.encryptionDescription":
+      "Marcar arquivos criptografados com um cadeado nas visualizações em lista e grade. Salvo na sua conta.",
+    "appearance.encryptionLabel": "Mostrar indicador de criptografia",
+    "browser.encrypted": "Criptografado",
+    "browser.notEncrypted": "Não criptografado",
     "nav.files": "Arquivos",
     "nav.recent": "Recentes",
     "nav.bookmarks": "Favoritos",
@@ -2744,8 +2757,7 @@ export const STRINGS: Record<AppLocale, Record<string, string>> = {
     "manager.conflictSkip": "Ignorar arquivos correspondentes",
     "manager.skippedMove":
       "Movimentação concluída. Os arquivos correspondentes permanecem na origem.",
-    "manager.conflictSkipHint":
-      "Arquivos ignorados permanecem na origem.",
+    "manager.conflictSkipHint": "Arquivos ignorados permanecem na origem.",
     "manager.conflictReplace": "Mesclar pastas / substituir arquivos",
     "manager.createIn": "Crie uma pasta dentro de {path}.",
     "search.noMatch": "Sem arquivos correspondentes",
@@ -3006,8 +3018,7 @@ export const STRINGS: Record<AppLocale, Record<string, string>> = {
       "Os tokens são enviados apenas ao seu servidor Teldrive e nunca mais são exibidos.",
     "bots.addBtn": "Adicionar bots",
     "bots.configured": "Bots configurados",
-    "bots.configuredDesc":
-      "Bots saudáveis ativados são usados automaticamente.",
+    "bots.configuredDesc": "Bots saudáveis ativados são usados automaticamente.",
     "bots.provisionAll": "Provisionar todos os bots",
     "bots.enabled": "Ativado",
     "bots.disabled": "Desativado",
@@ -3192,6 +3203,12 @@ export const STRINGS: Record<AppLocale, Record<string, string>> = {
     "appearance.thumbnailWidth": "Ширина миниатюры (пиксели)",
     "appearance.thumbnailWidthHint":
       "64–1024 пикселя. На экранах высокой плотности запрашивается двойная ширина. Размер плиток не меняется.",
+    "appearance.encryptionTitle": "Зашифрованные файлы",
+    "appearance.encryptionDescription":
+      "Помечать зашифрованные файлы замком в списках и сетке. Сохраняется в аккаунте.",
+    "appearance.encryptionLabel": "Показывать индикатор шифрования",
+    "browser.encrypted": "Зашифровано",
+    "browser.notEncrypted": "Без шифрования",
     "nav.files": "Файлы",
     "nav.recent": "Недавние",
     "nav.bookmarks": "Закладки",
@@ -3796,8 +3813,7 @@ export const STRINGS: Record<AppLocale, Record<string, string>> = {
     "manager.conflictKeep": "Сохранить оба",
     "manager.conflictSkip": "Пропустить одноимённые файлы",
     "manager.skippedMove": "Перемещение завершено. Одноимённые файлы остались в исходной папке.",
-    "manager.conflictSkipHint":
-      "Пропущенные файлы остаются в исходной папке.",
+    "manager.conflictSkipHint": "Пропущенные файлы остаются в исходной папке.",
     "manager.conflictReplace": "Объединить папки / заменить файлы",
     "manager.createIn": "Создайте папку внутри {path}.",
     "search.noMatch": "Подходящих файлов нет",
@@ -4057,8 +4073,7 @@ export const STRINGS: Record<AppLocale, Record<string, string>> = {
       "Токены отправляются только на ваш сервер Teldrive и больше не показываются.",
     "bots.addBtn": "Добавить ботов",
     "bots.configured": "Настроенные боты",
-    "bots.configuredDesc":
-      "Исправные включённые боты используются автоматически.",
+    "bots.configuredDesc": "Исправные включённые боты используются автоматически.",
     "bots.provisionAll": "Подготовить всех ботов",
     "bots.enabled": "Включён",
     "bots.disabled": "Выключен",
@@ -4243,6 +4258,12 @@ export const STRINGS: Record<AppLocale, Record<string, string>> = {
     "appearance.thumbnailWidth": "Largeur des miniatures (pixels)",
     "appearance.thumbnailWidthHint":
       "64–1024 pixels. Les écrans haute densité demandent le double. La taille des tuiles reste inchangée.",
+    "appearance.encryptionTitle": "Fichiers chiffrés",
+    "appearance.encryptionDescription":
+      "Marquer les fichiers chiffrés par un cadenas dans les vues liste et grille. Enregistré sur votre compte.",
+    "appearance.encryptionLabel": "Afficher l’indicateur de chiffrement",
+    "browser.encrypted": "Chiffré",
+    "browser.notEncrypted": "Non chiffré",
     "nav.files": "Fichiers",
     "nav.recent": "Récents",
     "nav.bookmarks": "Favoris",
@@ -4854,8 +4875,7 @@ export const STRINGS: Record<AppLocale, Record<string, string>> = {
     "manager.conflictKeep": "Conserver les deux",
     "manager.conflictSkip": "Ignorer les fichiers de même nom",
     "manager.skippedMove": "Déplacement terminé. Les fichiers de même nom restent à la source.",
-    "manager.conflictSkipHint":
-      "Les fichiers ignorés restent à la source.",
+    "manager.conflictSkipHint": "Les fichiers ignorés restent à la source.",
     "manager.conflictReplace": "Fusionner les dossiers / remplacer les fichiers",
     "manager.createIn": "Créez un dossier dans {path}.",
     "search.noMatch": "Aucun fichier correspondant",
@@ -5116,8 +5136,7 @@ export const STRINGS: Record<AppLocale, Record<string, string>> = {
       "Les jetons sont envoyés uniquement à votre serveur Teldrive et ne sont plus affichés.",
     "bots.addBtn": "Ajouter des bots",
     "bots.configured": "Bots configurés",
-    "bots.configuredDesc":
-      "Les bots sains activés sont utilisés automatiquement.",
+    "bots.configuredDesc": "Les bots sains activés sont utilisés automatiquement.",
     "bots.provisionAll": "Provisionner tous les bots",
     "bots.enabled": "Activé",
     "bots.disabled": "Désactivé",
@@ -5308,6 +5327,12 @@ export const STRINGS: Record<AppLocale, Record<string, string>> = {
     "appearance.thumbnailWidth": "Miniaturbreite (Pixel)",
     "appearance.thumbnailWidthHint":
       "64–1024 Pixel. Hochauflösende Bildschirme fordern die doppelte Breite an. Die Kachelgröße bleibt unverändert.",
+    "appearance.encryptionTitle": "Verschlüsselte Dateien",
+    "appearance.encryptionDescription":
+      "Verschlüsselte Dateien in Listen- und Rasteransicht mit einem Schloss kennzeichnen. Wird in deinem Konto gespeichert.",
+    "appearance.encryptionLabel": "Verschlüsselungsanzeige anzeigen",
+    "browser.encrypted": "Verschlüsselt",
+    "browser.notEncrypted": "Nicht verschlüsselt",
     "nav.files": "Dateien",
     "nav.recent": "Zuletzt verwendet",
     "nav.bookmarks": "Lesezeichen",
@@ -5915,8 +5940,7 @@ export const STRINGS: Record<AppLocale, Record<string, string>> = {
     "manager.conflictKeep": "Beide behalten",
     "manager.conflictSkip": "Gleichnamige Dateien überspringen",
     "manager.skippedMove": "Verschieben abgeschlossen. Gleichnamige Dateien bleiben am Quellort.",
-    "manager.conflictSkipHint":
-      "Übersprungene Dateien bleiben am Quellort.",
+    "manager.conflictSkipHint": "Übersprungene Dateien bleiben am Quellort.",
     "manager.conflictReplace": "Ordner zusammenführen / Dateien ersetzen",
     "manager.createIn": "Erstelle einen Ordner in {path}.",
     "search.noMatch": "Keine passenden Dateien",
@@ -6177,8 +6201,7 @@ export const STRINGS: Record<AppLocale, Record<string, string>> = {
       "Token werden nur an deinen Teldrive-Server gesendet und nie wieder angezeigt.",
     "bots.addBtn": "Bots hinzufügen",
     "bots.configured": "Konfigurierte Bots",
-    "bots.configuredDesc":
-      "Gesunde aktivierte Bots werden automatisch genutzt.",
+    "bots.configuredDesc": "Gesunde aktivierte Bots werden automatisch genutzt.",
     "bots.provisionAll": "Alle Bots bereitstellen",
     "bots.enabled": "Aktiviert",
     "bots.disabled": "Deaktiviert",
@@ -6365,6 +6388,12 @@ export const STRINGS: Record<AppLocale, Record<string, string>> = {
     "appearance.thumbnailWidth": "缩略图宽度（像素）",
     "appearance.thumbnailWidthHint":
       "64–1024 像素。高像素密度屏幕请求两倍宽度。网格卡片尺寸保持不变。",
+    "appearance.encryptionTitle": "加密文件",
+    "appearance.encryptionDescription":
+      "在列表和网格视图中用锁图标标记加密文件。设置保存在你的账户中。",
+    "appearance.encryptionLabel": "显示加密指示器",
+    "browser.encrypted": "已加密",
+    "browser.notEncrypted": "未加密",
     "nav.files": "文件",
     "nav.recent": "最近",
     "nav.bookmarks": "收藏",
@@ -6953,14 +6982,12 @@ export const STRINGS: Record<AppLocale, Record<string, string>> = {
     "manager.linksCopiedMany": "已复制 {count} 个下载链接",
     "manager.linksCopyFailed": "无法复制下载链接",
     "manager.conflictTitle": "项目已存在",
-    "manager.conflictDesc":
-      "文件夹将合并，其他文件保持不变。被替换的文件移入回收站。",
+    "manager.conflictDesc": "文件夹将合并，其他文件保持不变。被替换的文件移入回收站。",
     "manager.conflictHint": "选择同名文件的处理方式，适用于所有冲突。",
     "manager.conflictKeep": "保留两者",
     "manager.conflictSkip": "跳过同名文件",
     "manager.skippedMove": "移动完成。同名文件仍保留在源位置。",
-    "manager.conflictSkipHint":
-      "跳过的文件保留在源位置。",
+    "manager.conflictSkipHint": "跳过的文件保留在源位置。",
     "manager.conflictReplace": "合并文件夹 / 替换文件",
     "manager.createIn": "在 {path} 中新建文件夹。",
     "search.noMatch": "没有匹配的文件",
@@ -7214,8 +7241,7 @@ export const STRINGS: Record<AppLocale, Record<string, string>> = {
     "bots.tokensDesc": "令牌仅发送到您的 Teldrive 服务器，且不再显示。",
     "bots.addBtn": "添加机器人",
     "bots.configured": "已配置的机器人",
-    "bots.configuredDesc":
-      "健康的已启用机器人会被自动使用。",
+    "bots.configuredDesc": "健康的已启用机器人会被自动使用。",
     "bots.provisionAll": "预配所有机器人",
     "bots.enabled": "已启用",
     "bots.disabled": "已禁用",

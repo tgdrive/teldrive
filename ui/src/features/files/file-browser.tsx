@@ -19,6 +19,7 @@ import BackIcon from "~icons/gravity-ui/arrow-left";
 import UpIcon from "~icons/gravity-ui/chevron-up";
 import FolderIcon from "~icons/gravity-ui/folder";
 import GridIcon from "~icons/gravity-ui/layout-cells";
+import LockIcon from "~icons/gravity-ui/lock";
 import ListIcon from "~icons/gravity-ui/list-ul";
 import { FileTypeIcon } from "./file-type-icon";
 import { GridImage, supportsGridImage } from "./grid-image";
@@ -181,6 +182,7 @@ export function FileBrowser({
           <div className="h-full min-h-0">
             <FileCollection
               imagePreviews={imagePreviews && filePreferences?.thumbnails !== false}
+              showEncryptionIndicator={filePreferences?.showEncryptionIndicator !== false}
               thumbnailWidth={filePreferences?.thumbnailWidth ?? 208}
               files={files}
               view={view}
@@ -207,6 +209,7 @@ export function FileBrowser({
 function FileCollection({
   thumbnailWidth,
   imagePreviews,
+  showEncryptionIndicator,
   files,
   view,
   selection,
@@ -224,6 +227,7 @@ function FileCollection({
 }: {
   thumbnailWidth: number;
   imagePreviews: boolean;
+  showEncryptionIndicator: boolean;
   files: FileEntry[];
   view: FileBrowserView;
   selection?: FileBrowserProps["selection"];
@@ -292,6 +296,7 @@ function FileCollection({
         dependencies={[
           grid,
           imagePreviews,
+          showEncryptionIndicator,
           thumbnailWidth,
           dimmedIds,
           showLocations,
@@ -330,6 +335,7 @@ function FileCollection({
                 <GridFile
                   thumbnailWidth={thumbnailWidth}
                   imagePreviews={imagePreviews}
+                  showEncryptionIndicator={showEncryptionIndicator}
                   file={file}
                   selectable={Boolean(selection)}
                   showCheckbox={state.isHovered || state.isFocusVisible || state.isSelected}
@@ -341,6 +347,7 @@ function FileCollection({
               ) : (
                 <ListFile
                   file={file}
+                  showEncryptionIndicator={showEncryptionIndicator}
                   selectable={Boolean(selection)}
                   showCheckbox={state.isHovered || state.isFocusVisible || state.isSelected}
                   location={showLocations ? file.parentPath : undefined}
@@ -384,6 +391,20 @@ function FileCollection({
   );
 }
 
+function EncryptionIndicator({ className = "" }: { className?: string }) {
+  const { t } = useAppLocale();
+  return (
+    <span
+      className={`inline-flex shrink-0 items-center text-muted ${className}`}
+      title={t("browser.encrypted")}
+      aria-hidden="true"
+      data-testid="encryption-indicator"
+    >
+      <LockIcon className="size-3.5" />
+    </span>
+  );
+}
+
 function SelectionCheckbox({ file, isVisible }: { file: FileEntry; isVisible: boolean }) {
   const { t } = useAppLocale();
   return (
@@ -409,6 +430,7 @@ function SelectionCheckbox({ file, isVisible }: { file: FileEntry; isVisible: bo
 function GridFile({
   thumbnailWidth,
   imagePreviews,
+  showEncryptionIndicator,
   file,
   selectable,
   showCheckbox,
@@ -417,6 +439,7 @@ function GridFile({
 }: {
   thumbnailWidth: number;
   imagePreviews: boolean;
+  showEncryptionIndicator: boolean;
   file: FileEntry;
   selectable: boolean;
   showCheckbox: boolean;
@@ -452,12 +475,17 @@ function GridFile({
           <FileTypeIcon file={file} className="size-12" />
         )}
       </div>
-      <p
-        className="mt-2 line-clamp-2 shrink-0 text-sm leading-5 [overflow-wrap:anywhere]"
-        title={file.name}
-      >
-        {file.name}
-      </p>
+      <div className="mt-2 flex shrink-0 items-start gap-1">
+        <p
+          className="min-w-0 flex-1 line-clamp-2 text-sm leading-5 [overflow-wrap:anywhere]"
+          title={file.name}
+        >
+          {file.name}
+        </p>
+        {showEncryptionIndicator && file.kind === "file" && file.encryption ? (
+          <EncryptionIndicator className="mt-1" />
+        ) : null}
+      </div>
       {location && (
         <LocationButton
           location={location}
@@ -483,12 +511,14 @@ function GridFile({
 
 function ListFile({
   file,
+  showEncryptionIndicator,
   selectable,
   showCheckbox,
   location,
   onOpenContainingFolder,
 }: {
   file: FileEntry;
+  showEncryptionIndicator: boolean;
   selectable: boolean;
   showCheckbox: boolean;
   location?: string;
@@ -509,11 +539,16 @@ function ListFile({
           )}
         </div>
         <div className="min-w-0">
-          <span
-            className="block truncate text-sm font-medium group-hover:text-accent"
-            title={file.name}
-          >
-            {file.name}
+          <span className="flex items-center gap-1.5">
+            <span
+              className="truncate text-sm font-medium group-hover:text-accent"
+              title={file.name}
+            >
+              {file.name}
+            </span>
+            {showEncryptionIndicator && file.kind === "file" && file.encryption ? (
+              <EncryptionIndicator />
+            ) : null}
           </span>
           {location ? (
             <LocationButton location={location} onPress={onOpenContainingFolder} />
