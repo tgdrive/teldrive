@@ -37,6 +37,60 @@ func TestUploadPreservesExactName(t *testing.T) {
 	}
 }
 
+func TestEmptyUploadChecksum(t *testing.T) {
+	db := testpostgres.New(t)
+	ctx := context.Background()
+	seedUploadOwner(t, db.Pool, 1001, 9001)
+	svc := uploads.NewService(db.Pool)
+	const emptyHash = "af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262"
+	algorithm := string(treehash.TypeBlake3)
+
+	for _, tc := range []struct {
+		name         string
+		size         int64
+		expectedHash string
+	}{
+		{name: "known size", size: 0},
+		{name: "unknown size", size: -1},
+		{name: "matching checksum", size: 0, expectedHash: emptyHash},
+		{name: "mismatching checksum", size: 0, expectedHash: strings.Repeat("0", 64)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			in := uploads.CreateInput{UserID: 1001, Name: tc.name, ExpectedSize: tc.size}
+			if tc.expectedHash != "" {
+				in.ExpectedHashAlgorithm = &algorithm
+				in.ExpectedHashValue = &tc.expectedHash
+			}
+			session, err := svc.Create(ctx, in)
+			if err != nil {
+				t.Fatalf("create empty upload: %v", err)
+			}
+			uploadID := mustUploadUUID(t, session.ID)
+			file, err := svc.Complete(ctx, 1001, uploadID)
+			if tc.expectedHash != "" && tc.expectedHash != emptyHash {
+				if !errors.Is(err, uploads.ErrHashMismatch) {
+					t.Fatalf("complete error = %v, want ErrHashMismatch", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("complete empty upload: %v", err)
+			}
+			for attempt := 0; attempt < 2; attempt++ {
+				if !file.Size.Valid || file.Size.Int64 != 0 ||
+					!file.HashAlgorithm.Valid || file.HashAlgorithm.String != algorithm ||
+					!file.HashValue.Valid || file.HashValue.String != emptyHash {
+					t.Fatalf("completed empty file = %#v", file)
+				}
+				file, err = svc.Complete(ctx, 1001, uploadID)
+				if err != nil {
+					t.Fatalf("repeat completion: %v", err)
+				}
+			}
+		})
+	}
+}
+
 func TestUploadLifecycleAgainstRealPostgres(t *testing.T) {
 	db := testpostgres.New(t)
 	ctx := context.Background()

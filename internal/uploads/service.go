@@ -525,7 +525,8 @@ func (s *Service) Complete(ctx context.Context, userID int64, uploadID uuid.UUID
 		}
 		concatenated = append(concatenated, blockHashes...)
 	}
-	if len(concatenated) > 0 {
+	// Empty files have no parts, but still have a valid empty-input checksum.
+	if len(concatenated) > 0 || session.ExpectedSize == 0 {
 		algorithm := string(treehash.TypeBlake3)
 		value := treehash.SumToHex(treehash.ComputeTreeHash(concatenated))
 		hashAlgorithm, hashValue = &algorithm, &value
