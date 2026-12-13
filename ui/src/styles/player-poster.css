@@ -1,0 +1,15 @@
+/* Keep the upstream poster until playback can present video, not just a play request. */
+.video-player .media-poster {
+  opacity: 0;
+  transition: opacity 300ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.video-player:not([data-frame-ready]) .media-poster[data-loaded] {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .video-player .media-poster {
+    transition: none;
+  }
+}

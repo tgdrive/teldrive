@@ -138,6 +138,98 @@ const contentPath = (f: Fixture) =>
   `/api/v1/public/shares/${token}/files/${f.id}/content/${encodeURIComponent(f.name)}`;
 
 test.describe("public share previews", () => {
+  test("Video.js skin supports local subtitles, invalid-file recovery and preview cleanup", async ({
+    page,
+  }, testInfo) => {
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await installShareApi(page);
+    await page.goto(`/share/${token}`);
+    await page.getByTitle(fixtures.webm.name).dblclick();
+    const skin = page.locator("[data-content-viewer] .media-skin");
+    const video = skin.locator("video");
+    await expect(skin).toHaveAttribute("data-theme", "default");
+    await expect(skin).toHaveAttribute("data-preset", "video");
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState))
+      .toBeGreaterThan(1);
+    await video.evaluate((v: HTMLVideoElement) => {
+      v.pause();
+      v.currentTime = 1;
+    });
+    const settings = skin.getByRole("button", { name: "Settings", exact: true });
+    const subtitles = skin.getByRole("menuitem", { name: /^Subtitles/ });
+    if (testInfo.project.name === "mobile") {
+      await settings.click();
+    } else {
+      await settings.focus();
+      await settings.press("Enter");
+    }
+    for (const theme of ["light", "dark"]) {
+      await page.locator("html").evaluate((root, value) => {
+        root.dataset.theme = value;
+      }, theme);
+      const expected = await page.locator(".video-player").evaluate((root) => {
+        const probe = document.createElement("span");
+        root.appendChild(probe);
+        probe.style.backgroundColor = "color-mix(in srgb, var(--overlay) 65%, transparent)";
+        const color = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return color;
+      });
+      await expect(skin.locator(".media-menu-popup[data-open]").first()).toHaveCSS(
+        "background-color",
+        expected,
+      );
+    }
+    if (testInfo.project.name === "mobile") await subtitles.click();
+    else {
+      await subtitles.focus();
+      await subtitles.press("Enter");
+    }
+    await skin.locator('input[type="file"]').setInputFiles({
+      name: "broken.srt",
+      mimeType: "application/x-subrip",
+      buffer: Buffer.from("not subtitles"),
+    });
+    await expect(skin.getByRole("alert")).toHaveText("Could not load subtitles");
+    await skin.locator('input[type="file"]').setInputFiles({
+      name: "local.vtt",
+      mimeType: "text/vtt",
+      buffer: Buffer.from("WEBVTT\n\n00:00:00.000 --> 00:00:30.000\nLocal captions"),
+    });
+    await expect(skin.getByRole("alert")).toHaveCount(0);
+    await expect
+      .poll(() =>
+        video.evaluate((v: HTMLVideoElement) =>
+          [...v.textTracks]
+            .filter((track) => track.mode === "showing")
+            .flatMap((track) => [...(track.activeCues ?? [])].map((cue) => (cue as VTTCue).text)),
+        ),
+      )
+      .toContain("Local captions");
+    await expect(skin.locator(".media-time-slider-preview-content")).toHaveCSS("opacity", "0");
+    await testInfo.attach("videojs-player", {
+      body: await skin.screenshot({ path: testInfo.outputPath("videojs-player.png") }),
+      contentType: "image/png",
+    });
+    // Keep a reference to the actual element to check that closing releases it.
+    await video.evaluate((v) => {
+      (window as unknown as { closedVideo: HTMLVideoElement }).closedVideo = v as HTMLVideoElement;
+    });
+    await page.getByRole("button", { name: "Close viewer", exact: true }).click();
+    await expect(video).toHaveCount(0);
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const video = (window as unknown as { closedVideo: HTMLVideoElement }).closedVideo;
+          return video.paused && !video.getAttribute("src");
+        }),
+      )
+      .toBe(true);
+    expect(errors).toEqual([]);
+  });
+
   test("a video opens in the player instead of downloading", async ({ page }) => {
     const stats = await installShareApi(page);
     const downloads: string[] = [];

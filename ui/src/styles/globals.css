@@ -1,5 +1,7 @@
+@layer theme, base, components, videojs, utilities;
 @import "tailwindcss";
 @import "@heroui/styles";
+@import "@videojs/react/video/skin.css" layer(videojs);
 
 /* Expanded previews reuse their existing chrome as overlays. Its visibility
    never changes document geometry, zoom, or the mounted viewer instance. */

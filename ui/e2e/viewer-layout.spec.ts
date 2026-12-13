@@ -106,7 +106,7 @@ for (const colorScheme of ["dark", "light"] as const) {
           });
       const dialog = await box("[data-content-viewer] section");
       const header = await box("[data-content-viewer] section > :first-child");
-      const surface = await box("[data-content-viewer] .vplayer");
+      const surface = await box("[data-content-viewer] .media-skin");
       const sideways = await page.evaluate(
         () => document.documentElement.scrollWidth - window.innerWidth,
       );

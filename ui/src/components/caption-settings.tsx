@@ -11,11 +11,12 @@ import {
   Select,
   Slider,
 } from "@heroui/react";
-import { DEFAULT_CAPTION_SETTINGS, I18n } from "@vplayer/react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import type { CaptionPreferences } from "@/api/types";
 import { useAppLocale } from "@/lib/locale";
+import { I18n } from "@/lib/media/i18n";
+import { DEFAULT_CAPTION_SETTINGS } from "@/lib/media/subtitle-parser";
 import { usePreferences, useUpdatePreferences } from "@/lib/preferences";
 import { SettingsRow, SettingsSection } from "./settings-layout";
 

@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { DEFAULT_CAPTION_SETTINGS } from "@vplayer/react";
+import { DEFAULT_CAPTION_SETTINGS } from "../../src/lib/media/subtitle-parser";
 import type { CaptionPreferences } from "../../src/api/types";
 
 const MiB = 1024 * 1024;

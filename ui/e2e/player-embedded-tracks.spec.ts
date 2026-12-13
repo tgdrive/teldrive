@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, type Page, type Route, test } from "@playwright/test";
 import { installPreferencesApi } from "./fixtures/preferences";
 
-// The web player (vplayer) can read the audio tracks and subtitles stored in .mkv/.webm files, but
+// The web player can read the audio tracks and subtitles stored in .mkv/.webm files, but
 // only when that is turned on in Settings → Player: "Read tracks from the file" for the signed-in
 // file manager and "Also on shared links" for a public share, whose visitors have no settings of their
 // own. Both are saved on the account. These tests drive the real player on a public share page, which opens
@@ -141,7 +141,19 @@ async function openVideo(page: Page, name: string) {
 
 const video = (page: Page) => page.locator("[data-content-viewer] video");
 const currentTime = (page: Page) => video(page).evaluate((v: HTMLVideoElement) => v.currentTime);
-const openSettingsMenu = (page: Page) => page.getByRole("button", { name: "Settings" }).click();
+const activeCaptions = (page: Page) =>
+  video(page).evaluate((v: HTMLVideoElement) =>
+    [...v.textTracks].flatMap((track) =>
+      track.mode === "showing"
+        ? [...(track.activeCues ?? [])].map((cue) => (cue as VTTCue).text)
+        : [],
+    ),
+  );
+const openSettingsMenu = async (page: Page) => {
+  const trigger = page.getByRole("button", { name: "Settings", exact: true });
+  if ((await trigger.getAttribute("aria-expanded")) === "true") await trigger.click();
+  await trigger.click();
+};
 
 // Pauses at a time in the clip, so the menu is used while the video is still there.
 async function seek(page: Page, time: number) {
@@ -207,6 +219,39 @@ async function installAccount(page: Page) {
   );
 }
 
+test("embedded subtitles support touch selection and remember Off on reopening", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "dedicated touch regression; desktop tracks are covered below");
+  await installShare(page, { embeddedTracks: true });
+  await openVideo(page, items.multi.name);
+  await expect.poll(() => currentTime(page)).toBeGreaterThan(0.3);
+  await seek(page, 1.8);
+  await openSettingsMenu(page);
+  await page.getByRole("menuitem", { name: /^Subtitles/ }).click();
+  await page.getByRole("menuitemradio", { name: "English", exact: true }).click();
+  await expect
+    .poll(() => activeCaptions(page), { timeout: 15_000 })
+    .toContain("Hello from the first subtitle");
+  await openSettingsMenu(page);
+  await page.getByRole("menuitem", { name: /^Subtitles/ }).click();
+  await page.getByRole("menuitemradio", { name: "Off", exact: true }).click();
+  await expect.poll(() => activeCaptions(page)).toEqual([]);
+  await page.getByRole("button", { name: "Close viewer", exact: true }).click();
+  await page.getByTitle(items.multi.name).dblclick();
+  await expect
+    .poll(() => video(page).evaluate((v: HTMLVideoElement) => v.textTracks.length))
+    .toBeGreaterThan(0);
+  await expect
+    .poll(() =>
+      video(page).evaluate((v: HTMLVideoElement) =>
+        [...v.textTracks].some((track) => track.mode === "showing"),
+      ),
+    )
+    .toBe(false);
+});
+
 test.describe("embedded tracks setting", () => {
   test.skip(({ isMobile }) => isMobile, "these tests exercise desktop menus and audio");
 
@@ -227,7 +272,7 @@ test.describe("embedded tracks setting", () => {
     await expect(page.getByText("Speed", { exact: true })).toBeVisible();
     await expect(page.getByText("Audio", { exact: true })).toHaveCount(0);
     await page.getByText("Subtitles", { exact: true }).click();
-    await expect(page.getByText("Load subtitle file")).toBeVisible();
+    await expect(page.getByText("Load subtitle file…", { exact: true })).toBeVisible();
     await expect(page.getByText("English", { exact: true })).toHaveCount(0);
 
     // Nothing from the track reader was fetched.
@@ -378,15 +423,19 @@ test.describe("embedded tracks in the web player (the owner allows it on the sha
 
     await openSettingsMenu(page);
     await page.getByText("Subtitles", { exact: true }).click();
-    await page.getByText("English", { exact: true }).click();
-    await expect(page.getByText("Hello from the first subtitle")).toBeVisible({ timeout: 15_000 });
+    await page.getByRole("menuitemradio", { name: "English", exact: true }).click();
+    await expect
+      .poll(() => activeCaptions(page), { timeout: 15_000 })
+      .toContain("Hello from the first subtitle");
 
-    // Choosing a subtitle leaves the menu open on its list.
-    await expect(page.getByText("Load subtitle file")).toBeVisible();
-    await page.getByText(/Japanese \(ASS\)/).click();
-    await expect(page.getByText("ASS first, with styling tags").first()).toBeVisible({
-      timeout: 15_000,
-    });
+    // The upstream radio menu dismisses after a selection.
+    await openSettingsMenu(page);
+    await page.getByText("Subtitles", { exact: true }).click();
+    await expect(page.getByText("Load subtitle file…", { exact: true })).toBeVisible();
+    await page.getByRole("menuitemradio", { name: /Japanese \(ASS\)/ }).click();
+    await expect
+      .poll(() => activeCaptions(page), { timeout: 15_000 })
+      .toContain("ASS first, with styling tags");
   });
 
   test("a file with one playable track plays directly and still lists its subtitles", async ({
@@ -399,7 +448,7 @@ test.describe("embedded tracks in the web player (the owner allows it on the sha
     await openSettingsMenu(page);
     await expect(page.getByText("Audio", { exact: true })).toHaveCount(0);
     await page.getByText("Subtitles", { exact: true }).click();
-    await expect(page.getByText("English", { exact: true })).toBeVisible();
+    await expect(page.getByRole("menuitemradio", { name: "English", exact: true })).toBeVisible();
   });
 
   test("a single E-AC-3 track is converted so it is audible", async ({ page }) => {

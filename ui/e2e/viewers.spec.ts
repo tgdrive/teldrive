@@ -809,7 +809,7 @@ test("the mouse cursor hides together with the video controls and returns on mov
   );
   await page.goto("/files?view=list");
   await openFile(page, name);
-  const player = page.locator(".vplayer");
+  const player = page.locator(".media-skin");
   const video = player.locator("video");
   await expect(video).toBeVisible({ timeout: 30_000 });
   // The clip is 3 s, shorter than the time the controls take to hide: keep it playing.
@@ -830,25 +830,24 @@ test("the mouse cursor hides together with the video controls and returns on mov
     if (!box) throw new Error("player has no box");
     return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   };
-  const hidden = /vplayer--controls-hidden/;
 
   async function expectCursorFollowsControls() {
     const point = await pointerInsidePlayer();
     await page.mouse.move(point.x, point.y);
     await page.mouse.move(point.x + 4, point.y + 4);
-    await expect(player).not.toHaveClass(hidden);
+    await expect(player).toHaveAttribute("data-controls-visible", "");
     expect(await cursorUnderPointer(point)).not.toBe("none");
 
     // Same moment as the control bar: nothing else is needed for the cursor to disappear.
-    await expect(player).toHaveClass(hidden, { timeout: 8000 });
+    await expect(player).not.toHaveAttribute("data-controls-visible", "", { timeout: 8000 });
     await expect.poll(() => cursorUnderPointer(point)).toBe("none");
     // And it stays hidden while the mouse is still.
     await page.waitForTimeout(1500);
-    await expect(player).toHaveClass(hidden);
+    await expect(player).not.toHaveAttribute("data-controls-visible", "");
     expect(await cursorUnderPointer(point)).toBe("none");
 
     await page.mouse.move(point.x + 30, point.y + 10);
-    await expect(player).not.toHaveClass(hidden);
+    await expect(player).toHaveAttribute("data-controls-visible", "");
     expect(await cursorUnderPointer(point)).not.toBe("none");
   }
 
@@ -867,7 +866,7 @@ test("the mouse cursor hides together with the video controls and returns on mov
   await page.mouse.move(point.x, point.y);
   await video.evaluate((el: HTMLVideoElement) => el.pause());
   await page.waitForTimeout(4000);
-  await expect(player).not.toHaveClass(hidden);
+  await expect(player).toHaveAttribute("data-controls-visible", "");
   expect(await cursorUnderPointer(point)).not.toBe("none");
 });
 
@@ -917,7 +916,7 @@ test("caption settings save on the account and control the player instead of bro
   );
   await page.addInitScript(() =>
     localStorage.setItem(
-      "vplayer:captionSettings",
+      "teldrive-player-caption-settings",
       JSON.stringify({ fontFamily: "monospace", fontScale: 180 }),
     ),
   );
@@ -943,7 +942,7 @@ test("caption settings save on the account and control the player instead of bro
   await expect(scale).toHaveValue("125");
   await page.goto("/files?view=list");
   await openFile(page, "caption-sample.webm");
-  const player = page.locator(".vplayer");
+  const player = page.locator(".media-skin");
   await expect(player.locator("video")).toBeVisible({ timeout: 30_000 });
   await player.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByText("Subtitles", { exact: true }).click();
@@ -954,18 +953,31 @@ test("caption settings save on the account and control the player instead of bro
     mimeType: "application/x-subrip",
     buffer: Buffer.from("1\n00:00:00,000 --> 00:00:30,000\nAccount caption style"),
   });
-  await expect(player.locator(".vplayer__caption-cue")).toHaveText("Account caption style");
-  await expect(player.locator(".vplayer__caption-cue")).toHaveCSS(
-    "font-family",
-    "Georgia, Cambria, serif",
-  );
   await expect
     .poll(() =>
       player
-        .locator(".vplayer__captions")
-        .evaluate((el) => (el as HTMLElement).style.getPropertyValue("--vplayer-caption-size")),
+        .locator("video")
+        .evaluate((video: HTMLVideoElement) =>
+          [...video.textTracks].flatMap((track) =>
+            [...(track.activeCues ?? [])].map((cue) => (cue as VTTCue).text),
+          ),
+        ),
     )
-    .toContain("1.1875rem");
+    .toContain("Account caption style");
+  await expect
+    .poll(() =>
+      player.evaluate((el) =>
+        (el as HTMLElement).style.getPropertyValue("--player-caption-font"),
+      ),
+    )
+    .toBe("Georgia, Cambria, serif");
+  await expect
+    .poll(() =>
+      player.evaluate((el) =>
+        (el as HTMLElement).style.getPropertyValue("--player-caption-size"),
+      ),
+    )
+    .toBe("1.25em");
 });
 
 test("failed caption saves keep the account preferences unchanged and can be retried", async ({

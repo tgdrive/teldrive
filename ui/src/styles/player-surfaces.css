@@ -1,0 +1,39 @@
+/* Resolve app tokens outside Video.js's nested data-theme="default". */
+@media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) and (
+    forced-colors: none
+  ) {
+  .video-player {
+    --player-glass: color-mix(in srgb, var(--overlay) 65%, transparent);
+    --player-menu: color-mix(in srgb, var(--overlay) 85%, transparent);
+  }
+
+  :root[data-theme="light"] .video-player {
+    /* Video.js uses white playback icons even in light mode. */
+    --player-glass: color-mix(in srgb, var(--foreground) 65%, transparent);
+    --player-menu: color-mix(in srgb, var(--overlay) 70%, transparent);
+  }
+
+  /* Full-window previews are deliberately dark even when the app is light. */
+  :root .dark .video-player {
+    --player-glass: color-mix(in srgb, var(--overlay) 65%, transparent);
+    --player-menu: color-mix(in srgb, var(--overlay) 85%, transparent);
+  }
+
+  .video-player .media-skin {
+    --media-popover: var(--player-glass);
+    --media-context-menu: var(--player-menu);
+  }
+}
+
+.video-player .media-skin:not([data-controls-visible]) video {
+  cursor: none;
+}
+
+.video-player video::cue {
+  font-family: var(--player-caption-font);
+  font-size: var(--player-caption-size);
+  color: var(--player-caption-color);
+  background-color: var(--player-caption-background);
+  line-height: var(--player-caption-line-height);
+  text-shadow: var(--player-caption-edge);
+}

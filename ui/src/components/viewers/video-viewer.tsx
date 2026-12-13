@@ -1,9 +1,9 @@
-import { DEFAULT_CAPTION_SETTINGS, VideoPlayer } from "@vplayer/react";
-import "@vplayer/react/player.css";
 import { useEffect, useRef } from "react";
 import type { FileEntry } from "@/api/types";
+import { VideoPlayer } from "@/components/video-player";
 import { previewMedia } from "@/features/files/preview-support";
 import { useAppLocale } from "@/lib/locale";
+import { DEFAULT_CAPTION_SETTINGS } from "@/lib/media/subtitle-parser";
 import { useEmbeddedTracks } from "@/lib/player-settings";
 import { usePreferences } from "@/lib/preferences";
 
@@ -45,11 +45,8 @@ export function VideoViewer({
           type={previewMedia(file)?.type || file.mimeType}
           title={file.name}
           autoPlay
-          defaultHotkeys
-          persistPreferences
           lang={locale}
           captionSettings={captions}
-          captionSettingsMenu={false}
           embeddedTracks={embeddedTracks}
           // Fill the window and letterbox the picture inside, instead of the player's own
           // fixed 16:9 box, which left a small strip on a phone and overran a short window.

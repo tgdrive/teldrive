@@ -5,7 +5,7 @@ description: Play videos in the web UI, with optional audio tracks and embedded 
 
 Double-click a video in **Files**, or open one from a [public share](/using/sharing), to play it in the web player. Files play straight from Teldrive with HTTP range requests, so seeking does not download the whole file.
 
-The player has speed, aspect ratio, picture-in-picture and screenshot controls, and can load a subtitle file (`.srt` or `.vtt`) from your computer.
+The player uses Video.js controls for playback speed, volume, seeking, fullscreen and picture-in-picture. It can also load a subtitle file (`.srt` or `.vtt`) from your computer.
 
 ## Caption appearance
 
@@ -15,7 +15,7 @@ and subtitle delay. Preview your changes, then choose **Save**. **Reset** restor
 the defaults in the editor; save again to apply them.
 
 These preferences are saved to your account and follow it across browsers and devices.
-The in-player menu keeps subtitle selection, file upload, and search, but no longer
+The in-player menu keeps subtitle selection and file upload, but no longer
 contains a separate caption-style editor. Old browser-saved caption settings are ignored.
 The player interface follows Teldrive's language setting.
 
@@ -42,7 +42,7 @@ For a file with several audio tracks, the browser plays a repackaged copy of the
 
 Subtitles are read only for the track you select, only ahead of the position you are watching, and only once that part has not been read already. This reads the same part of the file again in the background, so turning subtitles on adds some download traffic.
 
-The feature is part of the [vplayer](https://github.com/divyam234/vplayer) library, which loads its code only when the setting is on.
+The player uses Video.js controls with Teldrive's embedded-track reader, which loads only when the setting is on.
 
 ### Limits
 

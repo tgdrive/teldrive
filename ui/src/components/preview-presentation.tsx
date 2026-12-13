@@ -14,7 +14,7 @@ import ExpandIcon from "~icons/gravity-ui/chevrons-expand-up-right";
 
 const chromeSelector = "[data-preview-chrome]";
 const interactive =
-  'button,a,input,textarea,select,video,audio,[role="button"],[role="slider"],[contenteditable="true"],.vplayer,[data-preview-chrome]';
+  'button,a,input,textarea,select,video,audio,[role="button"],[role="slider"],[contenteditable="true"],.media-skin,[data-preview-chrome]';
 const SCROLLBAR_GUTTER = 12;
 const TAP_SLOP = 10;
 type Point = { x: number; y: number };
