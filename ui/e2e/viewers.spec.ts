@@ -903,7 +903,9 @@ test("caption settings save on the account and control the player instead of bro
   page,
 }) => {
   await installViewerApi(page, []);
-  const preferences = await installPreferencesApi(page);
+  const preferences = await installPreferencesApi(page, {
+    captions: { delay: -0.25, position: 5 },
+  });
   const videoId = "73333333-3333-4333-8333-333333333333";
   const clip = readFileSync(new URL("./fixtures/viewers/sample.webm", import.meta.url));
   await page.route("**/api/v1/files?**", (route) =>
@@ -964,18 +966,54 @@ test("caption settings save on the account and control the player instead of bro
         ),
     )
     .toContain("Account caption style");
+  const cueTiming = () =>
+    player.locator("video").evaluate((video: HTMLVideoElement) => {
+      const cue = [...video.textTracks].find((track) => track.label === "test")?.cues?.[0] as
+        | VTTCue
+        | undefined;
+      return (
+        cue && { start: cue.startTime, end: cue.endTime, line: cue.line, snap: cue.snapToLines }
+      );
+    });
+  await expect.poll(cueTiming).toEqual({ start: -0.25, end: 29.75, line: 85, snap: false });
+  await player.locator("video").evaluate((video: HTMLVideoElement) => {
+    const metadata = video.addTextTrack("metadata");
+    metadata.addCue(new VTTCue(2, 3, "not a caption"));
+    metadata.mode = "hidden";
+    for (let i = 0; i < 10; i++) video.dispatchEvent(new Event("timeupdate"));
+  });
+  expect(await cueTiming()).toEqual({ start: -0.25, end: 29.75, line: 85, snap: false });
   await expect
     .poll(() =>
-      player.evaluate((el) =>
-        (el as HTMLElement).style.getPropertyValue("--player-caption-font"),
-      ),
+      player.locator("video").evaluate((video: HTMLVideoElement) => {
+        const cue = [...video.textTracks].find((track) => track.kind === "metadata")?.cues?.[0];
+        return cue && { start: cue.startTime, end: cue.endTime };
+      }),
+    )
+    .toEqual({ start: 2, end: 3 });
+  await player.locator("video").evaluate((video: HTMLVideoElement) => {
+    const track = [...video.textTracks].find((track) => track.label === "test");
+    track?.addCue(new VTTCue(5, 6, "Later cue"));
+    video.dispatchEvent(new Event("teldrive:subtitle-cues-change"));
+  });
+  await expect
+    .poll(() =>
+      player.locator("video").evaluate((video: HTMLVideoElement) => {
+        const cue = [...video.textTracks]
+          .flatMap((track) => [...(track.cues ?? [])])
+          .find((cue) => (cue as VTTCue).text === "Later cue") as VTTCue | undefined;
+        return cue && { start: cue.startTime, end: cue.endTime, line: cue.line };
+      }),
+    )
+    .toEqual({ start: 4.75, end: 5.75, line: 85 });
+  await expect
+    .poll(() =>
+      player.evaluate((el) => (el as HTMLElement).style.getPropertyValue("--player-caption-font")),
     )
     .toBe("Georgia, Cambria, serif");
   await expect
     .poll(() =>
-      player.evaluate((el) =>
-        (el as HTMLElement).style.getPropertyValue("--player-caption-size"),
-      ),
+      player.evaluate((el) => (el as HTMLElement).style.getPropertyValue("--player-caption-size")),
     )
     .toBe("1.25em");
 });

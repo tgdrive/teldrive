@@ -119,19 +119,25 @@ export function useEmbeddedMedia({
     if (snapshot?.activeSubtitle === undefined) return;
     const entry = handles.current.get(snapshot.activeSubtitle);
     if (!entry) return;
+    let changed = false;
     const next = new Set(snapshot.cues.map((cue) => `${cue.start}:${cue.end}:${cue.text}`));
     for (const id of entry.cues) {
       if (next.has(id)) continue;
       entry.track.removeCue(id);
       entry.cues.delete(id);
+      changed = true;
     }
     for (const cue of snapshot.cues) {
       const id = `${cue.start}:${cue.end}:${cue.text}`;
       if (entry.cues.has(id)) continue;
       entry.track.addCue({ id, startTime: cue.start, endTime: cue.end, text: cue.text });
       entry.cues.add(id);
+      changed = true;
     }
-  }, [player, snapshot]);
+    // Native tracks do not emit an event when cues are added or removed.
+    // Apply timing settings on actual embedded-cue updates, not every timeupdate.
+    if (changed) video?.dispatchEvent(new Event("teldrive:subtitle-cues-change"));
+  }, [player, snapshot, video]);
 
   useEffect(() => {
     const number = [...handles.current].find(([, entry]) => entry.track.id === selected)?.[0];

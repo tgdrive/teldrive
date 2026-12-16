@@ -208,6 +208,35 @@ test.describe("public share previews", () => {
         ),
       )
       .toContain("Local captions");
+    const activeCaptions = () =>
+      video.evaluate((v: HTMLVideoElement) =>
+        [...v.textTracks]
+          .filter((track) => track.mode === "showing")
+          .flatMap((track) => [...(track.activeCues ?? [])].map((cue) => (cue as VTTCue).text)),
+      );
+    expect(
+      await video.evaluate((v: HTMLVideoElement) => {
+        const cue = [...v.textTracks].find((track) => track.label === "local")?.cues?.[0] as
+          | VTTCue
+          | undefined;
+        return (
+          cue && { start: cue.startTime, end: cue.endTime, line: cue.line, snap: cue.snapToLines }
+        );
+      }),
+    ).toEqual({ start: 0, end: 30, line: "auto", snap: true });
+    await skin.getByRole("menuitemradio", { name: "Off", exact: true }).click();
+    await expect.poll(activeCaptions).toEqual([]);
+    await subtitles.click();
+    await skin.getByRole("menuitemradio", { name: "local", exact: true }).click();
+    await expect.poll(activeCaptions).toContain("Local captions");
+    if (testInfo.project.name !== "mobile") {
+      await settings.click();
+      const cc = skin.getByRole("button", { name: /captions/i });
+      await cc.click();
+      await expect.poll(activeCaptions).toEqual([]);
+      await cc.click();
+      await expect.poll(activeCaptions).toContain("Local captions");
+    }
     await expect(skin.locator(".media-time-slider-preview-content")).toHaveCSS("opacity", "0");
     await testInfo.attach("videojs-player", {
       body: await skin.screenshot({ path: testInfo.outputPath("videojs-player.png") }),

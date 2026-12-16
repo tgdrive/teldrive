@@ -103,37 +103,61 @@ export function VideoSkin({
   // Apply timing and vertical position to the browser's own cues. No parallel
   // caption renderer or stylesheet is involved.
   useEffect(() => {
-    if (!video) return;
-    const originals = new WeakMap<TextTrackCue, { start: number; end: number }>();
+    if (!video || (captionSettings.delay === 0 && captionSettings.position === 0)) return;
+    const originals = new WeakMap<
+      TextTrackCue,
+      { start: number; end: number; line?: VTTCue["line"]; snapToLines?: boolean }
+    >();
+    const captionTracks = () =>
+      Array.from(video.textTracks).filter(
+        (track) => track.kind === "captions" || track.kind === "subtitles",
+      );
     const apply = () => {
-      for (const track of video.textTracks) {
+      for (const track of captionTracks()) {
         for (const cue of track.cues ?? []) {
           let original = originals.get(cue);
           if (!original) {
             original = { start: cue.startTime, end: cue.endTime };
+            if (cue instanceof VTTCue) {
+              original.line = cue.line;
+              original.snapToLines = cue.snapToLines;
+            }
             originals.set(cue, original);
           }
-          cue.startTime = original.start + captionSettings.delay;
-          cue.endTime = original.end + captionSettings.delay;
-          if (cue instanceof VTTCue) {
-            cue.snapToLines = false;
-            cue.line = Math.max(0, Math.min(100, 90 - captionSettings.position));
+          const start = original.start + captionSettings.delay;
+          const end = original.end + captionSettings.delay;
+          if (cue.startTime !== start) cue.startTime = start;
+          if (cue.endTime !== end) cue.endTime = end;
+          if (captionSettings.position !== 0 && cue instanceof VTTCue) {
+            if (cue.snapToLines) cue.snapToLines = false;
+            const line = Math.max(0, Math.min(100, 90 - captionSettings.position));
+            if (cue.line !== line) cue.line = line;
           }
         }
       }
     };
     apply();
     video.textTracks.addEventListener("change", apply);
-    video.addEventListener("timeupdate", apply);
+    video.textTracks.addEventListener("addtrack", apply);
+    video.addEventListener("loadedmetadata", apply);
+    video.addEventListener("teldrive:subtitle-cues-change", apply);
     return () => {
       video.textTracks.removeEventListener("change", apply);
-      video.removeEventListener("timeupdate", apply);
-      for (const track of video.textTracks)
+      video.textTracks.removeEventListener("addtrack", apply);
+      video.removeEventListener("loadedmetadata", apply);
+      video.removeEventListener("teldrive:subtitle-cues-change", apply);
+      for (const track of captionTracks())
         for (const cue of track.cues ?? []) {
           const original = originals.get(cue);
           if (original) {
-            cue.startTime = original.start;
-            cue.endTime = original.end;
+            if (cue.startTime !== original.start) cue.startTime = original.start;
+            if (cue.endTime !== original.end) cue.endTime = original.end;
+            if (cue instanceof VTTCue) {
+              if (original.line !== undefined && cue.line !== original.line)
+                cue.line = original.line;
+              if (original.snapToLines !== undefined && cue.snapToLines !== original.snapToLines)
+                cue.snapToLines = original.snapToLines;
+            }
           }
         }
     };
@@ -304,6 +328,7 @@ export function VideoSkin({
                     </PlaybackRateRadioGroup.Root>
                   </Menu.Root>
                   <PlayerSubtitleMenu
+                    video={video}
                     unsupported={snapshot?.subtitles.filter((track) => !track.supported)}
                   />
                 </Menu.Content>

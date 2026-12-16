@@ -9,8 +9,13 @@ import { I18n } from "@/lib/media/i18n";
 import { savePlaybackPreferences } from "@/lib/media/preferences";
 import { parseSubtitles } from "@/lib/media/subtitle-parser";
 
-export function PlayerSubtitleMenu({ unsupported = [] }: { unsupported?: SubtitleChoice[] }) {
-  const player = usePlayer();
+export function PlayerSubtitleMenu({
+  video,
+  unsupported = [],
+}: {
+  video: HTMLVideoElement | null;
+  unsupported?: SubtitleChoice[];
+}) {
   const tracks = usePlayer((state) => state.textTrackList);
   const captions = useCaptionsOptions();
   const { locale } = useAppLocale();
@@ -31,16 +36,16 @@ export function PlayerSubtitleMenu({ unsupported = [] }: { unsupported?: Subtitl
         setError(labels.subtitleLoadError);
         return;
       }
-      const track = player.addTextTrack({
-        kind: "subtitles",
-        label: file.name.replace(/\.(srt|vtt)$/i, ""),
-        cues: parsed.cues.map(({ start, end, text }) => ({
-          startTime: start,
-          endTime: end,
-          text,
-        })),
-      });
-      player.selectSubtitlesTrack(track.id);
+      if (!video) throw new Error("Video element unavailable");
+      // Native tracks repaint reliably after Off → On, unlike copied app tracks.
+      const track = video.addTextTrack("subtitles", file.name.replace(/\.(srt|vtt)$/i, ""), "");
+      for (const { start, end, text } of parsed.cues) {
+        track.addCue(new VTTCue(start, end, text));
+      }
+      for (const other of video.textTracks) {
+        if (other.kind !== "captions" && other.kind !== "subtitles") continue;
+        other.mode = other === track ? "showing" : "disabled";
+      }
     } catch {
       setError(labels.subtitleLoadError);
     } finally {
