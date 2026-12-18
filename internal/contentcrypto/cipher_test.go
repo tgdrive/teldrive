@@ -246,3 +246,44 @@ func TestDecryptSeekRejectsUnsupportedWhence(t *testing.T) {
 		t.Fatal("expected unsupported whence error")
 	}
 }
+
+type failAfterReader struct {
+	data []byte
+	err  error
+}
+
+func (r *failAfterReader) Read(p []byte) (int, error) {
+	if len(r.data) == 0 {
+		return 0, r.err
+	}
+	n := copy(p, r.data)
+	r.data = r.data[n:]
+	return n, nil
+}
+
+func TestDecryptReturnsUnderlyingErrorOnTruncatedBlock(t *testing.T) {
+	t.Parallel()
+
+	cipher, err := NewCipherWithRand("password", "salt", bytes.NewReader(bytes.Repeat([]byte{5}, fileNonceSize)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	encryptedReader, err := cipher.EncryptData(bytes.NewReader(bytes.Repeat([]byte("x"), 2*blockDataSize)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	encrypted, err := io.ReadAll(encryptedReader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	underlying := errors.New("telegram chunk download failed")
+	cut := fileHeaderSize + blockSize + blockSize/2
+	decrypted, err := cipher.DecryptData(io.NopCloser(&failAfterReader{data: encrypted[:cut], err: underlying}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = io.ReadAll(decrypted)
+	if !errors.Is(err, underlying) {
+		t.Fatalf("truncated stream error = %v, want underlying error", err)
+	}
+}
