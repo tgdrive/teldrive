@@ -2,6 +2,9 @@ package telegramstore
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"io"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -194,6 +197,48 @@ func TestTelegramRangeReaderRetriesRPCTimeout(t *testing.T) {
 	}
 }
 
+func TestTelegramRangeReaderRetriesChunkAfterDroppedConnection(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	invoker := &droppedConnectionThenSuccessDownloadInvoker{}
+	api := tg.NewClient(invoker)
+	reader := newTelegramRangeReader(ctx, cancel, 2, 1)
+	reader.attempts = 2
+
+	if err := reader.fill(ctx, api, &tg.InputDocumentFileLocation{}, 0, telegramReadAlign, nil); err != nil {
+		t.Fatalf("fill() error = %v", err)
+	}
+	if got := invoker.calls.Load(); got != 2 {
+		t.Fatalf("download calls = %d, want 2", got)
+	}
+}
+
+func TestTelegramRangeReaderReportsCancellationItDidNotCause(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	reader := newTelegramRangeReader(ctx, cancel, 2, 1)
+	reader.finish(fmt.Errorf("download Telegram document chunk at 0: %w", context.Canceled))
+
+	_, err := reader.Read(make([]byte, 1))
+	if err == nil || errors.Is(err, io.EOF) || errors.Is(err, context.Canceled) {
+		t.Fatalf("Read() error = %v, want an error that is not EOF or a cancellation", err)
+	}
+}
+
+func TestTelegramRangeReaderEndsCleanlyWhenConsumerCancels(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	reader := newTelegramRangeReader(ctx, cancel, 2, 1)
+	cancel()
+	reader.finish(fmt.Errorf("download Telegram document chunk at 0: %w", context.Canceled))
+
+	_, err := reader.Read(make([]byte, 1))
+	if !errors.Is(err, io.EOF) && !errors.Is(err, context.Canceled) {
+		t.Fatalf("Read() error = %v, want EOF or a cancellation", err)
+	}
+}
+
 func TestTelegramRangeReaderRefreshesExpiredFileReference(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -278,6 +323,20 @@ func (i *rpcTimeoutThenSuccessDownloadInvoker) Invoke(_ context.Context, input b
 	request := input.(*tg.UploadGetFileRequest)
 	if i.calls.Add(1) == 1 {
 		return tgerr.New(-503, "Timeout")
+	}
+	box := output.(*tg.UploadFileBox)
+	box.File = &tg.UploadFile{Bytes: make([]byte, request.Limit)}
+	return nil
+}
+
+type droppedConnectionThenSuccessDownloadInvoker struct {
+	calls atomic.Int32
+}
+
+func (i *droppedConnectionThenSuccessDownloadInvoker) Invoke(_ context.Context, input bin.Encoder, output bin.Decoder) error {
+	request := input.(*tg.UploadGetFileRequest)
+	if i.calls.Add(1) == 1 {
+		return fmt.Errorf("invoke pool: rpcDoRequest: engine forcibly closed: %w", context.Canceled)
 	}
 	box := output.(*tg.UploadFileBox)
 	box.File = &tg.UploadFile{Bytes: make([]byte, request.Limit)}

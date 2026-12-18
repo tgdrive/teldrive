@@ -449,6 +449,10 @@ func (r *telegramRangeReader) Read(p []byte) (int, error) {
 				r.mu.Lock()
 				err := r.readErr
 				r.mu.Unlock()
+				// A Canceled the reader did not cause is a failed fetch.
+				if err != nil && errors.Is(err, context.Canceled) && r.ctx.Err() == nil {
+					return 0, fmt.Errorf("%w: %v", io.ErrUnexpectedEOF, err)
+				}
 				if err != nil && !errors.Is(err, context.Canceled) {
 					return 0, err
 				}
@@ -561,7 +565,9 @@ func (r *telegramRangeReader) fill(ctx context.Context, api *tg.Client, location
 					err = fetchCtx.Err()
 					break
 				}
-				if !errors.Is(err, context.DeadlineExceeded) && !isTransientTelegramError(err) {
+				// gotd reports a connection drop after Telegram's ack as context.Canceled.
+				// upload.getFile is safe to retry.
+				if !errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, context.Canceled) && !isTransientTelegramError(err) {
 					break
 				}
 			}
