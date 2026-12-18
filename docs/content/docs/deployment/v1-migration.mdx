@@ -46,6 +46,13 @@ teldrive_legacy_backup_<timestamp>
 
 The legacy schema is preserved under `teldrive_legacy_backup_*` after a successful swap.
 
+Older v1 schemas may lack timestamp columns. The migrator preserves available
+timestamps, falls back to the other timestamp on the same record when needed,
+and uses the migration transaction time if neither is available. The legacy
+tables are not altered to add these columns. If user creation times are
+unavailable, the fallback timestamp and then user ID determine the initial owner;
+verify the assigned owner after migration.
+
 ## Run migration
 
 ```bash

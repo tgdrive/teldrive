@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -21,13 +22,15 @@ import (
 
 func TestMigrateIfNeededCopiesLegacyDatabase(t *testing.T) {
 	for _, hasHash := range []bool{false, true} {
-		t.Run(fmt.Sprintf("hash_column=%v", hasHash), func(t *testing.T) {
-			testMigrateLegacyDatabase(t, hasHash)
-		})
+		for _, timestamps := range []string{"both", "created_only", "updated_only", "neither", "null"} {
+			t.Run(fmt.Sprintf("hash_column=%v/timestamps=%s", hasHash, timestamps), func(t *testing.T) {
+				testMigrateLegacyDatabase(t, hasHash, timestamps)
+			})
+		}
 	}
 }
 
-func testMigrateLegacyDatabase(t *testing.T, hasHash bool) {
+func testMigrateLegacyDatabase(t *testing.T, hasHash bool, timestamps string) {
 	t.Helper()
 	ctx := context.Background()
 	source := testpostgres.New(t)
@@ -89,6 +92,37 @@ VALUES
 		t.Fatalf("prepare pre-hash legacy schema: %v", err)
 	}
 
+	// Give every table distinct known timestamps so preservation and fallback
+	// can be checked independently of the migration's clock.
+	if _, err := source.Pool.Exec(ctx, `
+UPDATE teldrive.users SET created_at='2020-01-01T00:00:00Z', updated_at='2021-01-01T00:00:00Z';
+UPDATE teldrive.channels SET created_at='2020-01-01T00:00:00Z';
+UPDATE teldrive.files SET created_at='2020-01-01T00:00:00Z', updated_at='2021-01-01T00:00:00Z'`); err != nil {
+		t.Fatal(err)
+	}
+	for _, table := range []string{"users", "channels", "files"} {
+		for _, column := range []string{"created_at", "updated_at"} {
+			if table == "channels" && column == "updated_at" {
+				continue
+			}
+			drop := timestamps == "neither" || (timestamps == "created_only" && column == "updated_at") || (timestamps == "updated_only" && column == "created_at")
+			name := pgx.Identifier{"teldrive", table}.Sanitize()
+			col := pgx.Identifier{column}.Sanitize()
+			if drop {
+				if _, err := source.Pool.Exec(ctx, "ALTER TABLE "+name+" DROP COLUMN "+col); err != nil {
+					t.Fatal(err)
+				}
+			} else if timestamps == "null" {
+				if _, err := source.Pool.Exec(ctx, "ALTER TABLE "+name+" ALTER COLUMN "+col+" DROP NOT NULL"); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := source.Pool.Exec(ctx, "UPDATE "+name+" SET "+col+"=NULL"); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+	}
+	started := time.Now().Add(-time.Minute)
 	verifier := verifierFunc(func(_ context.Context, token string) (bots.Identity, error) {
 		if token == "301:b-valid" {
 			return bots.Identity{ID: 301, Username: "storage_bot"}, nil
@@ -116,6 +150,39 @@ VALUES
 	}
 	if !migrated {
 		t.Fatal("legacy database was not migrated")
+	}
+	for _, table := range []string{"users", "channels", "files"} {
+		rows, err := source.Pool.Query(ctx, "SELECT created_at, updated_at FROM "+pgx.Identifier{"teldrive", table}.Sanitize())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for rows.Next() {
+			var created, updated time.Time
+			if err := rows.Scan(&created, &updated); err != nil {
+				t.Fatal(err)
+			}
+			if timestamps == "neither" || timestamps == "null" || (table == "channels" && timestamps == "updated_only") {
+				if created.Before(started) || created.After(time.Now()) || !created.Equal(updated) {
+					t.Fatalf("%s: invalid migration-time fallback: %v, %v", table, created, updated)
+				}
+				continue
+			}
+			wantCreated := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
+			wantUpdated := time.Date(2021, 1, 1, 0, 0, 0, 0, time.UTC)
+			if timestamps == "updated_only" {
+				wantCreated = wantUpdated
+			}
+			if timestamps == "created_only" || table == "channels" {
+				wantUpdated = wantCreated
+			}
+			if !created.Equal(wantCreated) || !updated.Equal(wantUpdated) {
+				t.Fatalf("%s: timestamps = %v, %v; want %v, %v", table, created, updated, wantCreated, wantUpdated)
+			}
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+		rows.Close()
 	}
 	if report.Users != 2 || report.Channels != 1 || report.Bots != 3 || report.Folders != 1 || report.Files != 2 || report.FileParts != 1 || report.SkippedZero != 1 {
 		t.Fatalf("unexpected report: %+v", report)
