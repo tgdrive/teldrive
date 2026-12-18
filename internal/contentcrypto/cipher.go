@@ -355,6 +355,9 @@ func (fh *decrypter) fillBuffer() (err error) {
 		for i := range (*fh.buf)[:n] {
 			(*fh.buf)[i] = 0
 		}
+		if err != nil && err != io.EOF {
+			return err
+		}
 		return ErrorAuthentication
 	}
 	fh.bufIndex = 0
