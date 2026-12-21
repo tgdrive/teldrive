@@ -107,6 +107,9 @@ func (r *UploadAwareRunner) runAcquired(ctx context.Context, userID int64, opera
 	defer r.load.release(bot.BotID, connections)
 	started, err := r.runOnBotRecorded(ctx, userID, operation, bot, connections, fn)
 	if err != nil {
+		if (operation == telegramstore.OperationUpload || !started) && (ctx.Err() == nil || errors.Is(err, errBotUnreachable)) {
+			r.load.reportResult(bot.BotID, 0, err)
+		}
 		return started, err
 	}
 	if operation == telegramstore.OperationUpload {
@@ -210,7 +213,8 @@ func (r *UploadAwareRunner) runOnBot(ctx context.Context, userID int64, operatio
 	if r.runBotFunc != nil {
 		return r.runBotFunc(ctx, userID, bot, connections, fn)
 	}
-	return r.runBot(ctx, userID, bot, connections, operation == telegramstore.OperationDownload, fn)
+	failFast := operation == telegramstore.OperationDownload || operation == telegramstore.OperationUpload
+	return r.runBot(ctx, userID, bot, connections, failFast, fn)
 }
 
 // runBot runs fn on a client logged in as bot. With failFast, the first failed

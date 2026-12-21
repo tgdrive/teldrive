@@ -7,6 +7,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+
+	"github.com/tgdrive/teldrive/v2/internal/cache"
 )
 
 type memoryNonceCache struct {
@@ -31,6 +33,9 @@ func (m *memoryNonceCache) Set(nonce [24]byte) {
 func TestScryptKeyCacheConcurrentConsistency(t *testing.T) {
 	t.Parallel()
 	const workers = 16
+	globalCache := cache.NewMemoryCache(64 * 1024)
+	defer globalCache.Close()
+
 	ciphers := make([]*Cipher, workers)
 	errs := make([]error, workers)
 	var wg sync.WaitGroup
@@ -38,14 +43,14 @@ func TestScryptKeyCacheConcurrentConsistency(t *testing.T) {
 		wg.Add(1)
 		go func(idx int) {
 			defer wg.Done()
-			ciphers[idx], errs[idx] = NewCipher("cache-test-password", "cache-test-salt")
+			ciphers[idx], errs[idx] = NewCipherWithCache(context.Background(), "cache-test-password", "cache-test-salt", globalCache)
 		}(i)
 	}
 	wg.Wait()
 
 	for i := range workers {
 		if errs[i] != nil {
-			t.Fatalf("worker %d NewCipher error: %v", i, errs[i])
+			t.Fatalf("worker %d NewCipherWithCache error: %v", i, errs[i])
 		}
 		if ciphers[i].dataKey != ciphers[0].dataKey {
 			t.Fatalf("worker %d derived mismatched dataKey", i)

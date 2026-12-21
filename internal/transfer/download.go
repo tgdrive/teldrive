@@ -8,10 +8,12 @@ import (
 	"fmt"
 	"io"
 	"sync"
+	"time"
 
 	"github.com/google/uuid"
 	varccache "github.com/tgdrive/varc/cache"
 
+	"github.com/tgdrive/teldrive/v2/internal/cache"
 	"github.com/tgdrive/teldrive/v2/internal/contentcrypto"
 	"github.com/tgdrive/teldrive/v2/internal/db/sqlcgen"
 	"github.com/tgdrive/teldrive/v2/internal/telegramstore"
@@ -39,72 +41,31 @@ type PartSizeBatchBackfiller interface {
 }
 
 const (
-	maxPartNonceCacheEntries = 4096
-	maxDiscardForwardSeek    = 256 << 10
+	partNonceCacheTTL     = 24 * time.Hour
+	maxDiscardForwardSeek = 256 << 10
 )
 
-type partNonceKey struct {
-	channelID int64
-	messageID int64
-}
-
-type partNonceCache struct {
-	mu      sync.RWMutex
-	entries map[partNonceKey][24]byte
-	order   []partNonceKey
-}
-
-func newPartNonceCache() *partNonceCache {
-	return &partNonceCache{
-		entries: make(map[partNonceKey][24]byte),
-	}
-}
-
-func (c *partNonceCache) get(channelID, messageID int64) ([24]byte, bool) {
-	if c == nil {
-		return [24]byte{}, false
-	}
-	c.mu.RLock()
-	v, ok := c.entries[partNonceKey{channelID: channelID, messageID: messageID}]
-	c.mu.RUnlock()
-	return v, ok
-}
-
-func (c *partNonceCache) set(channelID, messageID int64, nonce [24]byte) {
-	if c == nil {
-		return
-	}
-	key := partNonceKey{channelID: channelID, messageID: messageID}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if _, exists := c.entries[key]; exists {
-		c.entries[key] = nonce
-		return
-	}
-	if len(c.order) >= maxPartNonceCacheEntries {
-		evict := c.order[0]
-		c.order = c.order[1:]
-		delete(c.entries, evict)
-	}
-	c.entries[key] = nonce
-	c.order = append(c.order, key)
-}
-
 type Downloader struct {
-	catalog    FileCatalog
-	storage    telegramstore.Storage
-	keys       KeyProvider
-	cache      *varccache.Cache
-	nonceCache *partNonceCache
+	catalog     FileCatalog
+	storage     telegramstore.Storage
+	keys        KeyProvider
+	cache       *varccache.Cache
+	globalCache cache.Cacher
 }
 
 func NewDownloader(catalog FileCatalog, storage telegramstore.Storage, keys KeyProvider) *Downloader {
-	return &Downloader{catalog: catalog, storage: storage, keys: keys, nonceCache: newPartNonceCache()}
+	return &Downloader{catalog: catalog, storage: storage, keys: keys}
 }
 
 // WithCache configures an application-owned sparse read cache before serving requests.
 func (d *Downloader) WithCache(cache *varccache.Cache) *Downloader {
 	d.cache = cache
+	return d
+}
+
+// WithGlobalCache configures the shared in-memory cache for derived encryption keys and part nonces.
+func (d *Downloader) WithGlobalCache(c cache.Cacher) *Downloader {
+	d.globalCache = c
 	return d
 }
 
@@ -231,7 +192,7 @@ func (d *Downloader) openOriginWithParts(ctx context.Context, request DownloadRe
 			parts:        segments,
 			length:       length,
 			key:          encryptionKey,
-			nonceCache:   d.nonceCache,
+			globalCache:  d.globalCache,
 		}, File: file,
 		Offset: request.Offset, Length: length, TotalSize: file.Size.Int64,
 		ContentType: contentType, ETag: etag,
@@ -325,7 +286,7 @@ type downloadReader struct {
 	parts        []downloadSegment
 	length       int64
 	key          string
-	nonceCache   *partNonceCache
+	globalCache  cache.Cacher
 
 	mu             sync.Mutex
 	pos            int64
@@ -529,7 +490,7 @@ func (r *downloadReader) openPartReader(segment downloadSegment, partOffset, spa
 		if !segment.part.Salt.Valid || segment.part.Salt.String == "" {
 			return nil, ErrCorruptPartLayout
 		}
-		cipher, cipherErr := contentcrypto.NewCipher(r.key, segment.part.Salt.String)
+		cipher, cipherErr := contentcrypto.NewCipherWithCache(r.ctx, r.key, segment.part.Salt.String, r.globalCache)
 		if cipherErr != nil {
 			return nil, fmt.Errorf("create part cipher: %w", cipherErr)
 		}
@@ -539,15 +500,25 @@ func (r *downloadReader) openPartReader(segment downloadSegment, partOffset, spa
 				Offset: offset, Length: limit,
 			})
 		}
-		if r.nonceCache != nil {
-			chID, msgID := segment.part.ChannelID, segment.part.MessageID
+		if r.globalCache != nil {
+			nonceKey := cache.Key("contentcrypto", "nonce", segment.part.ChannelID, segment.part.MessageID)
 			reader, err = cipher.DecryptDataSeekWithNonceCache(
 				r.ctx,
 				openRange,
 				partOffset,
 				span,
-				func() ([24]byte, bool) { return r.nonceCache.get(chID, msgID) },
-				func(n [24]byte) { r.nonceCache.set(chID, msgID, n) },
+				func() ([24]byte, bool) {
+					var raw []byte
+					if err := r.globalCache.Get(r.ctx, nonceKey, &raw); err != nil || len(raw) != 24 {
+						return [24]byte{}, false
+					}
+					var n [24]byte
+					copy(n[:], raw)
+					return n, true
+				},
+				func(n [24]byte) {
+					_ = r.globalCache.Set(r.ctx, nonceKey, n[:], partNonceCacheTTL)
+				},
 			)
 		} else {
 			reader, err = cipher.DecryptDataSeek(r.ctx, openRange, partOffset, span)

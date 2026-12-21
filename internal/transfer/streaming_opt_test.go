@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/tgdrive/teldrive/v2/internal/cache"
 	"github.com/tgdrive/teldrive/v2/internal/contentcrypto"
 	"github.com/tgdrive/teldrive/v2/internal/db/sqlcgen"
 	"github.com/tgdrive/teldrive/v2/internal/telegramstore"
@@ -202,7 +203,9 @@ func TestDownloaderEncryptedPartNonceCacheSkipsHeaderRead(t *testing.T) {
 		}},
 	}
 	storage := &countingRangeStorage{data: map[int64][]byte{301: ciphertext}}
-	downloader := NewDownloader(catalog, storage, staticKeyProvider(key))
+	globalCache := cache.NewMemoryCache(64 * 1024)
+	defer globalCache.Close()
+	downloader := NewDownloader(catalog, storage, staticKeyProvider(key)).WithGlobalCache(globalCache)
 
 	// First ranged read at offset > 0: reads header + data (2 OpenRange calls) and caches nonce.
 	dl1, err := downloader.Open(context.Background(), DownloadRequest{

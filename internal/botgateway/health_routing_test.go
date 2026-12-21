@@ -95,3 +95,28 @@ func TestBotLoadPreservesRoundRobinWhenLatenciesAreClose(t *testing.T) {
 		t.Fatalf("round-robin order = (%d, %d), want (1, 2)", first.BotID, second.BotID)
 	}
 }
+
+func TestBotLoadUploadErrorCooldownDoesNotPolluteEWMALatency(t *testing.T) {
+	t.Parallel()
+	var load botLoad
+	bots := []*sqlcgen.Bot{
+		{BotID: 1},
+		{BotID: 2},
+	}
+
+	// Simulate an upload FLOOD_WAIT reported with zero latency.
+	load.reportResult(1, 0, tgerr.New(420, "FLOOD_WAIT_15"))
+
+	chosen := load.acquire(bots, 0, 8)
+	if chosen.BotID != 2 {
+		t.Fatalf("acquired bot = %d, want 2 while bot 1 is in upload FLOOD_WAIT cooldown", chosen.BotID)
+	}
+	load.release(chosen.BotID, 8)
+
+	load.mu.Lock()
+	_, hasEWMA := load.ewmaLatency[1]
+	load.mu.Unlock()
+	if hasEWMA {
+		t.Fatal("expected zero-latency upload error report not to pollute ewmaLatency")
+	}
+}

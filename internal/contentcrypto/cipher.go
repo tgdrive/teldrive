@@ -7,13 +7,17 @@ import (
 	gocipher "crypto/cipher"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"sync"
+	"time"
 
 	"golang.org/x/crypto/nacl/secretbox"
 	"golang.org/x/crypto/scrypt"
+
+	"github.com/tgdrive/teldrive/v2/internal/cache"
 )
 
 const (
@@ -70,10 +74,21 @@ func NewCipher(password, salt string) (*Cipher, error) {
 	return NewCipherWithRand(password, salt, rand.Reader)
 }
 
+// NewCipherWithCache creates a compatible TelDrive cipher using the global cache
+// to avoid repeating scrypt key derivation across opens of the same part.
+func NewCipherWithCache(ctx context.Context, password, salt string, c cache.Cacher) (*Cipher, error) {
+	return newCipherWithRandAndCache(ctx, password, salt, rand.Reader, c)
+}
+
 // NewCipherWithRand creates a compatible TelDrive cipher using the supplied
-// entropy source. Production callers should use NewCipher; the explicit source
-// makes compatibility tests deterministic without weakening production nonce generation.
+// entropy source. Production callers should use NewCipher or NewCipherWithCache;
+// the explicit source makes compatibility tests deterministic without weakening
+// production nonce generation.
 func NewCipherWithRand(password, salt string, random io.Reader) (*Cipher, error) {
+	return newCipherWithRandAndCache(context.Background(), password, salt, random, nil)
+}
+
+func newCipherWithRandAndCache(ctx context.Context, password, salt string, random io.Reader, globalCache cache.Cacher) (*Cipher, error) {
 	if random == nil {
 		return nil, errors.New("random source is required")
 	}
@@ -83,7 +98,7 @@ func NewCipherWithRand(password, salt string, random io.Reader) (*Cipher, error)
 	c.buffers.New = func() any {
 		return new([blockSize]byte)
 	}
-	err := c.Key(password, salt)
+	err := c.keyWithCache(ctx, password, salt, globalCache)
 	if err != nil {
 		return nil, err
 	}
@@ -91,64 +106,44 @@ func NewCipherWithRand(password, salt string, random io.Reader) (*Cipher, error)
 }
 
 const (
-	derivedKeySize    = 32 + 32 + nameCipherBlockSize
-	derivedKeyMaxSize = 256
+	derivedKeySize     = 32 + 32 + nameCipherBlockSize
+	derivedKeyCacheTTL = 24 * time.Hour
 )
 
-type derivedKeyCache struct {
-	mu      sync.RWMutex
-	entries map[[32]byte][derivedKeySize]byte
-	order   [][32]byte
-}
-
-var scryptKeyCache = &derivedKeyCache{
-	entries: make(map[[32]byte][derivedKeySize]byte),
-}
-
-func derivedKeyCacheKey(password, salt string) [32]byte {
+func derivedKeyCacheKey(password, salt string) string {
 	h := sha256.New()
 	_, _ = h.Write([]byte(password))
 	_, _ = h.Write([]byte{0})
 	_, _ = h.Write([]byte(salt))
-	var sum [32]byte
-	copy(sum[:], h.Sum(nil))
-	return sum
+	return cache.Key("contentcrypto", "key", hex.EncodeToString(h.Sum(nil)))
 }
 
-func (k *derivedKeyCache) get(cacheKey [32]byte) ([derivedKeySize]byte, bool) {
-	k.mu.RLock()
-	v, ok := k.entries[cacheKey]
-	k.mu.RUnlock()
-	return v, ok
+func (c *Cipher) Key(password, salt string) error {
+	return c.keyWithCache(context.Background(), password, salt, nil)
 }
 
-func (k *derivedKeyCache) set(cacheKey [32]byte, derived [derivedKeySize]byte) {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	if _, exists := k.entries[cacheKey]; exists {
-		return
-	}
-	if len(k.order) >= derivedKeyMaxSize {
-		evict := k.order[0]
-		k.order = k.order[1:]
-		delete(k.entries, evict)
-	}
-	k.entries[cacheKey] = derived
-	k.order = append(k.order, cacheKey)
-}
-
-func (c *Cipher) Key(password, salt string) (err error) {
+func (c *Cipher) keyWithCache(ctx context.Context, password, salt string, globalCache cache.Cacher) (err error) {
 	const keySize = len(c.dataKey) + len(c.nameKey) + len(c.nameTweak)
-	cacheKey := derivedKeyCacheKey(password, salt)
-	derived, ok := scryptKeyCache.get(cacheKey)
-	if !ok {
-		saltBytes := []byte(salt)
-		key, scryptErr := scrypt.Key([]byte(password), saltBytes, 16384, 8, 1, keySize)
-		if scryptErr != nil {
-			return scryptErr
+	derive := func() ([]byte, error) {
+		return scrypt.Key([]byte(password), []byte(salt), 16384, 8, 1, keySize)
+	}
+	var derived []byte
+	if globalCache != nil {
+		derived, err = cache.Fetch(ctx, globalCache, derivedKeyCacheKey(password, salt), derivedKeyCacheTTL, derive)
+		if err != nil {
+			return err
 		}
-		copy(derived[:], key)
-		scryptKeyCache.set(cacheKey, derived)
+		if len(derived) != keySize {
+			derived, err = derive()
+			if err != nil {
+				return err
+			}
+		}
+	} else {
+		derived, err = derive()
+		if err != nil {
+			return err
+		}
 	}
 
 	copy(c.dataKey[:], derived[:])
