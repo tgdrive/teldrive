@@ -3,6 +3,7 @@ package jobs
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -149,6 +150,11 @@ func (w *OrphanedTelegramPartsCleanupWorker) Work(ctx context.Context, job *rive
 				UserID: channel.UserID, ChannelID: channel.ChannelID, BeforeID: beforeID, Limit: 100,
 			})
 			if err != nil {
+				if errors.Is(err, telegramstore.ErrInvalidChannel) {
+					slog.WarnContext(ctx, "orphaned Telegram part cleanup: skipping missing or inaccessible channel",
+						"user_id", channel.UserID, "channel_id", channel.ChannelID, "error", err)
+					break
+				}
 				return fmt.Errorf("list Telegram documents for channel %d: %w", channel.ChannelID, err)
 			}
 			scanned += len(page.Messages)

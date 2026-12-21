@@ -89,6 +89,17 @@ func (w *BotProvisionWorker) Work(ctx context.Context, job *river.Job[BotProvisi
 				defer func() { <-sem }()
 
 				if err := w.inviter.InviteBot(ctx, job.Args.UserID, channel.ChannelID, username); err != nil {
+					if errors.Is(err, telegramstore.ErrInvalidChannel) {
+						slog.WarnContext(ctx, "Skipping bot provisioning for missing or inaccessible Telegram channel",
+							"job_id", job.ID,
+							"user_id", job.Args.UserID,
+							"channel_id", channel.ChannelID,
+							"bot_id", botID,
+							"bot_username", username,
+							"error", err,
+						)
+						return
+					}
 					inviteMu.Lock()
 					freshAdminRestriction = freshAdminRestriction || tgerr.Is(err, "FRESH_CHANGE_ADMINS_FORBIDDEN")
 					inviteErr = errors.Join(inviteErr, err)

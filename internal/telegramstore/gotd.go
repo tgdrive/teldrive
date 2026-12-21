@@ -955,6 +955,25 @@ func (s *GotdStorage) DeleteMessages(ctx context.Context, userID, channelID int6
 				ids = append(ids, int(id))
 			}
 			if _, err := api.ChannelsDeleteMessages(runCtx, &tg.ChannelsDeleteMessagesRequest{Channel: channel, ID: ids}); err != nil {
+				if isStaleChannelAccessError(err) {
+					evictInputChannel(runCtx, channelID, s.globalCache)
+					refreshed, refreshErr := cachedInputChannel(runCtx, api, channelID, s.globalCache)
+					if errors.Is(refreshErr, ErrInvalidChannel) {
+						return nil
+					}
+					if refreshErr != nil {
+						return refreshErr
+					}
+					channel = refreshed
+					if _, retryErr := api.ChannelsDeleteMessages(runCtx, &tg.ChannelsDeleteMessagesRequest{Channel: channel, ID: ids}); retryErr != nil {
+						if isStaleChannelAccessError(retryErr) {
+							evictInputChannel(runCtx, channelID, s.globalCache)
+							return nil
+						}
+						return fmt.Errorf("delete Telegram messages: %w", retryErr)
+					}
+					continue
+				}
 				return fmt.Errorf("delete Telegram messages: %w", err)
 			}
 		}
@@ -976,6 +995,21 @@ func (s *GotdStorage) ListDocumentMessages(ctx context.Context, request ListDocu
 			Peer:     &tg.InputPeerChannel{ChannelID: channel.ChannelID, AccessHash: channel.AccessHash},
 			OffsetID: int(request.BeforeID), Limit: request.Limit,
 		})
+		if err != nil && isStaleChannelAccessError(err) {
+			evictInputChannel(runCtx, request.ChannelID, s.globalCache)
+			refreshed, refreshErr := cachedInputChannel(runCtx, api, request.ChannelID, s.globalCache)
+			if refreshErr != nil {
+				return refreshErr
+			}
+			result, err = api.MessagesGetHistory(runCtx, &tg.MessagesGetHistoryRequest{
+				Peer:     &tg.InputPeerChannel{ChannelID: refreshed.ChannelID, AccessHash: refreshed.AccessHash},
+				OffsetID: int(request.BeforeID), Limit: request.Limit,
+			})
+			if err != nil && isStaleChannelAccessError(err) {
+				evictInputChannel(runCtx, request.ChannelID, s.globalCache)
+				return fmt.Errorf("list Telegram channel history: %w: %w", ErrInvalidChannel, err)
+			}
+		}
 		if err != nil {
 			return fmt.Errorf("list Telegram channel history: %w", err)
 		}
@@ -1059,6 +1093,7 @@ func (s *GotdStorage) DeleteChannel(ctx context.Context, userID, channelID int64
 		return ErrInvalidRequest
 	}
 	return s.runner.Run(ctx, userID, OperationManage, func(runCtx context.Context, api *tg.Client) error {
+		defer evictInputChannel(runCtx, channelID, s.globalCache)
 		channel, err := fullChannel(runCtx, api, channelID)
 		if errors.Is(err, ErrInvalidChannel) {
 			return nil
@@ -1067,6 +1102,9 @@ func (s *GotdStorage) DeleteChannel(ctx context.Context, userID, channelID int64
 			return err
 		}
 		if _, err := api.ChannelsDeleteChannel(runCtx, channel.AsInput()); err != nil {
+			if isStaleChannelAccessError(err) {
+				return nil
+			}
 			return fmt.Errorf("delete Telegram channel: %w", err)
 		}
 		return nil
@@ -1116,6 +1154,10 @@ func (s *GotdStorage) InviteBot(ctx context.Context, userID, channelID int64, us
 			"bot_username", username,
 		)
 		if err := setBotAdmin(runCtx, api, channel.AsInput(), bot); err != nil {
+			if isStaleChannelAccessError(err) {
+				evictInputChannel(runCtx, channelID, s.globalCache)
+				return fmt.Errorf("add Telegram bot %s as admin in channel %d: %w: %w", username, channelID, ErrInvalidChannel, err)
+			}
 			return fmt.Errorf("add Telegram bot %s as admin in channel %d: %w", username, channelID, err)
 		}
 		slog.InfoContext(runCtx, "Telegram bot promoted to channel admin",
@@ -1199,6 +1241,9 @@ func inputChannel(ctx context.Context, api *tg.Client, channelID int64) (*tg.Inp
 func fullChannel(ctx context.Context, api *tg.Client, channelID int64) (*tg.Channel, error) {
 	response, err := api.ChannelsGetChannels(ctx, []tg.InputChannelClass{&tg.InputChannel{ChannelID: channelID}})
 	if err != nil {
+		if isStaleChannelAccessError(err) {
+			return nil, fmt.Errorf("resolve Telegram channel: %w: %w", ErrInvalidChannel, err)
+		}
 		return nil, fmt.Errorf("resolve Telegram channel: %w", err)
 	}
 	chats := response.GetChats()

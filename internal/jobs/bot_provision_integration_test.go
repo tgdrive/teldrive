@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"sync"
 	"testing"
 	"time"
 
@@ -18,6 +19,7 @@ import (
 	"github.com/tgdrive/teldrive/v2/internal/bots"
 	"github.com/tgdrive/teldrive/v2/internal/jobs"
 	"github.com/tgdrive/teldrive/v2/internal/secureblob"
+	"github.com/tgdrive/teldrive/v2/internal/telegramstore"
 	testpostgres "github.com/tgdrive/teldrive/v2/internal/testutil/postgres"
 )
 
@@ -158,5 +160,55 @@ func TestBotReprovisionRepairsEnabledLegacyBot(t *testing.T) {
 	}
 	if inviter.calls["bot777"] != 1 {
 		t.Fatal("manual provisioning crossed user ownership boundary")
+	}
+}
+
+type channelAwareInviter struct {
+	mu           sync.Mutex
+	errByChannel map[int64]error
+	invited      []int64
+}
+
+func (i *channelAwareInviter) InviteBot(_ context.Context, _, channelID int64, _ string) error {
+	if err, ok := i.errByChannel[channelID]; ok {
+		return err
+	}
+	i.mu.Lock()
+	i.invited = append(i.invited, channelID)
+	i.mu.Unlock()
+	return nil
+}
+
+func TestBotProvisionSkipsDeletedChannel(t *testing.T) {
+	db := testpostgres.New(t)
+	ctx := context.Background()
+	if _, err := db.Pool.Exec(ctx, "INSERT INTO users (user_id) VALUES (1001); INSERT INTO channels (user_id, channel_id, name) VALUES (1001, 9001, 'deleted'), (1001, 9002, 'healthy')"); err != nil {
+		t.Fatal(err)
+	}
+	cipher, err := secureblob.NewWithKey(bytes.Repeat([]byte{2}, 32), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc, err := bots.NewService(db.Pool, cipher, provisionVerifier{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.InsertPending(ctx, 1001, []string{"777:secret"}); err != nil {
+		t.Fatal(err)
+	}
+	inviter := &channelAwareInviter{
+		errByChannel: map[int64]error{9001: telegramstore.ErrInvalidChannel},
+	}
+	worker := jobs.NewBotProvisionWorker(db.Pool, svc, inviter)
+	job := &river.Job[jobs.BotProvisionArgs]{JobRow: &rivertype.JobRow{CreatedAt: time.Now()}, Args: jobs.BotProvisionArgs{UserID: 1001, BotIDs: []int64{777}}}
+	if err := worker.Work(ctx, job); err != nil {
+		t.Fatalf("Work() error = %v, want nil when one channel is deleted", err)
+	}
+	if len(inviter.invited) != 1 || inviter.invited[0] != 9002 {
+		t.Fatalf("invited channels = %v, want [9002]", inviter.invited)
+	}
+	row, err := svc.Get(ctx, 1001, 777)
+	if err != nil || !row.Enabled {
+		t.Fatalf("bot = %+v, err = %v, want enabled", row, err)
 	}
 }

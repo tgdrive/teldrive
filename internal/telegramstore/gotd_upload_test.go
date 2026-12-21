@@ -200,3 +200,127 @@ func TestGotdUploadUsesCachedChannelHashAndRetriesStaleHash(t *testing.T) {
 		t.Fatalf("ChannelsGetChannels calls after second upload = %d, want 1", got)
 	}
 }
+
+type deletedChannelInvoker struct {
+	getChannelErr     error
+	deleteMessagesErr error
+	deleteChannelErr  error
+	getHistoryErr     error
+	getChannelCalls   atomic.Int32
+	deleteMsgCalls    atomic.Int32
+	deleteChanCalls   atomic.Int32
+	getHistoryCalls   atomic.Int32
+}
+
+func (i *deletedChannelInvoker) Invoke(_ context.Context, input bin.Encoder, output bin.Decoder) error {
+	switch req := input.(type) {
+	case *tg.ChannelsGetChannelsRequest:
+		i.getChannelCalls.Add(1)
+		if i.getChannelErr != nil {
+			return i.getChannelErr
+		}
+		ch := req.ID[0].(*tg.InputChannel)
+		box := output.(*tg.MessagesChatsBox)
+		channel := &tg.Channel{ID: ch.ChannelID}
+		channel.SetAccessHash(555)
+		box.Chats = &tg.MessagesChats{Chats: []tg.ChatClass{channel}}
+		return nil
+	case *tg.ChannelsDeleteMessagesRequest:
+		i.deleteMsgCalls.Add(1)
+		if i.deleteMessagesErr != nil {
+			return i.deleteMessagesErr
+		}
+		box := output.(*tg.MessagesAffectedMessages)
+		box.Pts = 1
+		return nil
+	case *tg.ChannelsDeleteChannelRequest:
+		i.deleteChanCalls.Add(1)
+		if i.deleteChannelErr != nil {
+			return i.deleteChannelErr
+		}
+		box := output.(*tg.UpdatesBox)
+		box.Updates = &tg.Updates{}
+		return nil
+	case *tg.MessagesGetHistoryRequest:
+		i.getHistoryCalls.Add(1)
+		if i.getHistoryErr != nil {
+			return i.getHistoryErr
+		}
+		box := output.(*tg.MessagesMessagesBox)
+		box.Messages = &tg.MessagesMessages{}
+		return nil
+	default:
+		return errors.New("unexpected RPC")
+	}
+}
+
+func TestGotdDeletedChannelHandling(t *testing.T) {
+	t.Parallel()
+
+	for _, rpcType := range []string{"CHANNEL_INVALID", "CHANNEL_PRIVATE"} {
+		t.Run(rpcType, func(t *testing.T) {
+			t.Parallel()
+			rpcErr := tgerr.New(400, rpcType)
+
+			t.Run("DeleteMessages_uncached", func(t *testing.T) {
+				invoker := &deletedChannelInvoker{getChannelErr: rpcErr}
+				storage := NewGotdStorage(staticUploadRunner{clientID: 1, api: tg.NewClient(invoker)}, cache.NewMemoryCache(1024))
+				if err := storage.DeleteMessages(context.Background(), 10, 500, []int64{1, 2}); err != nil {
+					t.Fatalf("DeleteMessages() error = %v, want nil for deleted channel", err)
+				}
+			})
+
+			t.Run("DeleteMessages_stale_cached_hash", func(t *testing.T) {
+				invoker := &deletedChannelInvoker{getChannelErr: rpcErr, deleteMessagesErr: rpcErr}
+				c := cache.NewMemoryCache(1024)
+				_ = c.Set(context.Background(), cache.Key("telegram", "channel", int64(1), int64(500)), int64(111), channelAccessHashCacheTTL)
+				storage := NewGotdStorage(staticUploadRunner{clientID: 1, api: tg.NewClient(invoker)}, c)
+				if err := storage.DeleteMessages(context.Background(), 10, 500, []int64{1, 2}); err != nil {
+					t.Fatalf("DeleteMessages() with stale hash error = %v, want nil for deleted channel", err)
+				}
+				if invoker.deleteMsgCalls.Load() != 1 || invoker.getChannelCalls.Load() != 1 {
+					t.Fatalf("calls deleteMsg=%d getChannel=%d, want 1 and 1", invoker.deleteMsgCalls.Load(), invoker.getChannelCalls.Load())
+				}
+			})
+
+			t.Run("DeleteChannel", func(t *testing.T) {
+				invoker := &deletedChannelInvoker{getChannelErr: rpcErr}
+				storage := NewGotdStorage(staticUploadRunner{clientID: 1, api: tg.NewClient(invoker)}, cache.NewMemoryCache(1024))
+				if err := storage.DeleteChannel(context.Background(), 10, 500); err != nil {
+					t.Fatalf("DeleteChannel() error = %v, want nil for deleted channel", err)
+				}
+			})
+
+			t.Run("DeleteChannel_deleted_during_rpc", func(t *testing.T) {
+				invoker := &deletedChannelInvoker{deleteChannelErr: rpcErr}
+				storage := NewGotdStorage(staticUploadRunner{clientID: 1, api: tg.NewClient(invoker)}, cache.NewMemoryCache(1024))
+				if err := storage.DeleteChannel(context.Background(), 10, 500); err != nil {
+					t.Fatalf("DeleteChannel() error = %v, want nil when RPC reports %s", err, rpcType)
+				}
+			})
+
+			t.Run("InviteBot_returns_ErrInvalidChannel", func(t *testing.T) {
+				invoker := &deletedChannelInvoker{getChannelErr: rpcErr}
+				storage := NewGotdStorage(staticUploadRunner{clientID: 1, api: tg.NewClient(invoker)}, cache.NewMemoryCache(1024))
+				err := storage.InviteBot(context.Background(), 10, 500, "mybot")
+				if !errors.Is(err, ErrInvalidChannel) {
+					t.Fatalf("InviteBot() error = %v, want ErrInvalidChannel", err)
+				}
+				if !tgerr.Is(err, rpcType) {
+					t.Fatalf("InviteBot() error = %v, want wrapped %s", err, rpcType)
+				}
+			})
+
+			t.Run("ListDocumentMessages_stale_cached_hash_returns_ErrInvalidChannel", func(t *testing.T) {
+				invoker := &deletedChannelInvoker{getChannelErr: rpcErr, getHistoryErr: rpcErr}
+				c := cache.NewMemoryCache(1024)
+				_ = c.Set(context.Background(), cache.Key("telegram", "channel", int64(1), int64(500)), int64(111), channelAccessHashCacheTTL)
+				storage := NewGotdStorage(staticUploadRunner{clientID: 1, api: tg.NewClient(invoker)}, c)
+				_, err := storage.ListDocumentMessages(context.Background(), ListDocumentMessagesRequest{UserID: 10, ChannelID: 500, Limit: 10})
+				if !errors.Is(err, ErrInvalidChannel) {
+					t.Fatalf("ListDocumentMessages() error = %v, want ErrInvalidChannel", err)
+				}
+			})
+		})
+	}
+}

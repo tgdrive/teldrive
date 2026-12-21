@@ -107,13 +107,17 @@ VALUES ($1, 1, 9001, 99)`, brokenID.String()); err != nil {
 }
 
 type orphanStorage struct {
-	messages []telegramstore.DocumentMessage
-	deleted  []int64
-	limits   []int
+	messages     []telegramstore.DocumentMessage
+	errByChannel map[int64]error
+	deleted      []int64
+	limits       []int
 }
 
 func (s *orphanStorage) ListDocumentMessages(_ context.Context, request telegramstore.ListDocumentMessagesRequest) (telegramstore.DocumentMessagePage, error) {
 	s.limits = append(s.limits, request.Limit)
+	if err, ok := s.errByChannel[request.ChannelID]; ok {
+		return telegramstore.DocumentMessagePage{}, err
+	}
 	return telegramstore.DocumentMessagePage{Messages: s.messages, Exhausted: true}, nil
 }
 func (*orphanStorage) Upload(context.Context, telegramstore.UploadRequest) (telegramstore.StoredPart, error) {
@@ -134,4 +138,27 @@ func (*orphanStorage) CreateChannel(context.Context, int64, string) (telegramsto
 }
 func (*orphanStorage) DeleteChannel(context.Context, int64, int64) error {
 	return errors.New("not used")
+}
+
+
+func TestOrphanCleanupSkipsDeletedChannel(t *testing.T) {
+	db := testpostgres.New(t)
+	ctx := context.Background()
+	seedCleanupOwner(t, db.Pool)
+	if _, err := db.Pool.Exec(ctx, "INSERT INTO channels (user_id, channel_id, name) VALUES (1001, 9002, 'deleted')"); err != nil {
+		t.Fatal(err)
+	}
+	storage := &orphanStorage{
+		messages: []telegramstore.DocumentMessage{
+			{ID: 10, CreatedAt: time.Now().Add(-8 * 24 * time.Hour)},
+		},
+		errByChannel: map[int64]error{9002: telegramstore.ErrInvalidChannel},
+	}
+	worker := jobs.NewOrphanedTelegramPartsCleanupWorker(db.Pool, storage, storage, 7*24*time.Hour)
+	if err := worker.Work(ctx, &river.Job[jobs.OrphanCleanupArgs]{Args: jobs.OrphanCleanupArgs{}}); err != nil {
+		t.Fatalf("Work() error = %v, want nil when one channel is deleted", err)
+	}
+	if len(storage.deleted) != 1 || storage.deleted[0] != 10 {
+		t.Fatalf("deleted messages = %v, want [10]", storage.deleted)
+	}
 }

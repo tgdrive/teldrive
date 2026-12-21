@@ -2,7 +2,9 @@ package botgateway
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -36,6 +38,16 @@ func (p *ExistingChannelProvisioner) ProvisionBot(ctx context.Context, userID in
 	}
 	for _, channel := range channels {
 		if err := p.storage.InviteBot(ctx, userID, channel.ChannelID, identity.Username); err != nil {
+			if errors.Is(err, telegramstore.ErrInvalidChannel) {
+				slog.WarnContext(ctx, "Skipping bot provisioning for missing or inaccessible Telegram channel",
+					"user_id", userID,
+					"channel_id", channel.ChannelID,
+					"bot_id", identity.ID,
+					"bot_username", identity.Username,
+					"error", err,
+				)
+				continue
+			}
 			return fmt.Errorf("provision bot %d in channel %d: %w", identity.ID, channel.ChannelID, err)
 		}
 	}
