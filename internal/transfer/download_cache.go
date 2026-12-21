@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"sync"
 
 	"github.com/tgdrive/varc/source"
 
@@ -21,7 +22,10 @@ func (d *Downloader) openCached(ctx context.Context, request DownloadRequest) (*
 	if file.Kind != sqlcgen.FileKindFile || file.Status != sqlcgen.FileStatusActive || !file.Size.Valid || file.Size.Int64 < 0 {
 		return nil, ErrInvalidDownload
 	}
-	var keyIdentity string
+	var (
+		encryptionKey string
+		keyIdentity   string
+	)
 	if file.Encryption {
 		if d.keys == nil || !file.EncryptionKeyVersion.Valid {
 			return nil, ErrEncryptionKey
@@ -30,6 +34,7 @@ func (d *Downloader) openCached(ctx context.Context, request DownloadRequest) (*
 		if err != nil || key == "" {
 			return nil, errors.Join(ErrEncryptionKey, err)
 		}
+		encryptionKey = key
 		// A changed key must not make previously decrypted cache bytes readable
 		// when the same key version is accidentally configured with a new value.
 		keyIdentity = fmt.Sprintf("/%x", sha256.Sum256([]byte(key)))
@@ -40,7 +45,7 @@ func (d *Downloader) openCached(ctx context.Context, request DownloadRequest) (*
 	}
 	version := downloadCacheVersion(file)
 	object := &downloadCacheObject{
-		downloader: d, request: request, version: version,
+		downloader: d, request: request, version: version, key: encryptionKey,
 		meta: source.Metadata{
 			Size: file.Size.Int64, ETag: version + keyIdentity,
 			LastModified: file.ModTime.Time, ContentType: fileContentType(file),
@@ -67,7 +72,11 @@ type downloadCacheObject struct {
 	downloader *Downloader
 	request    DownloadRequest
 	version    string
+	key        string
 	meta       source.Metadata
+
+	mu    sync.Mutex
+	parts []*sqlcgen.FilePart
 }
 
 func (o *downloadCacheObject) Metadata() source.Metadata { return o.meta }
@@ -76,15 +85,36 @@ func (o *downloadCacheObject) OpenRange(ctx context.Context, start, end int64) (
 	if start < 0 || end < start || end > o.meta.Size {
 		return nil, source.ErrRangeNotSatisfiable
 	}
-	request := o.request
-	request.Offset, request.Length = start, end-start
-	download, err := o.downloader.openOrigin(ctx, request)
+	file, err := o.downloader.catalog.Get(ctx, o.request.UserID, o.request.FileID)
 	if err != nil {
 		return nil, err
 	}
-	if downloadCacheVersion(download.File) != o.version {
-		_ = download.Reader.Close()
+	if file.Kind != sqlcgen.FileKindFile || file.Status != sqlcgen.FileStatusActive || !file.Size.Valid || file.Size.Int64 < 0 {
+		return nil, ErrInvalidDownload
+	}
+	if downloadCacheVersion(file) != o.version {
 		return nil, source.ErrObjectChanged
+	}
+	o.mu.Lock()
+	parts := o.parts
+	o.mu.Unlock()
+	if parts == nil {
+		fetched, partsErr := o.downloader.catalog.Parts(ctx, o.request.UserID, o.request.FileID)
+		if partsErr != nil {
+			return nil, partsErr
+		}
+		o.mu.Lock()
+		if o.parts == nil {
+			o.parts = fetched
+		}
+		parts = o.parts
+		o.mu.Unlock()
+	}
+	request := o.request
+	request.Offset, request.Length = start, end-start
+	download, err := o.downloader.openOriginWithParts(ctx, request, file, parts, o.key)
+	if err != nil {
+		return nil, err
 	}
 	return download.Reader, nil
 }

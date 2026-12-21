@@ -17,7 +17,7 @@ Defaults are runtime values, not production recommendations.
 
 <ConfigOption name={"cache.disk.chunk-size-limit"} flag={"--cache-disk-chunk-size-limit"} env={"TELDRIVE_CACHE_DISK_CHUNK_SIZE_LIMIT"} defaultValue={"1GB"} description={"Maximum adaptive origin range chunk size"} />
 
-<ConfigOption name={"cache.disk.chunk-streams"} flag={"--cache-disk-chunk-streams"} env={"TELDRIVE_CACHE_DISK_CHUNK_STREAMS"} defaultValue={"0"} description={"Parallel origin range streams; zero or one uses sequential adaptive reads"} />
+<ConfigOption name={"cache.disk.chunk-streams"} flag={"--cache-disk-chunk-streams"} env={"TELDRIVE_CACHE_DISK_CHUNK_STREAMS"} defaultValue={"2"} description={"Parallel origin range streams; zero or one uses sequential adaptive reads"} />
 
 <ConfigOption name={"cache.disk.directory"} flag={"--cache-disk-directory"} env={"TELDRIVE_CACHE_DISK_DIRECTORY"} defaultValue={""} description={"Private varc disk cache directory; empty disables caching; use a separate directory per Teldrive process"} />
 
@@ -31,7 +31,7 @@ Defaults are runtime values, not production recommendations.
 
 <ConfigOption name={"cache.disk.poll-interval"} flag={"--cache-disk-poll-interval"} env={"TELDRIVE_CACHE_DISK_POLL_INTERVAL"} defaultValue={"1m0s"} description={"Interval between disk cache eviction passes"} />
 
-<ConfigOption name={"cache.disk.read-ahead"} flag={"--cache-disk-read-ahead"} env={"TELDRIVE_CACHE_DISK_READ_AHEAD"} defaultValue={"0B"} description={"Additional bytes to fetch beyond requested ranges"} />
+<ConfigOption name={"cache.disk.read-ahead"} flag={"--cache-disk-read-ahead"} env={"TELDRIVE_CACHE_DISK_READ_AHEAD"} defaultValue={"16MB"} description={"Additional bytes to fetch beyond requested ranges"} />
 
 <ConfigOption name={"cache.disk.retries"} flag={"--cache-disk-retries"} env={"TELDRIVE_CACHE_DISK_RETRIES"} defaultValue={"10"} description={"Maximum low-level disk cache read attempts"} />
 
@@ -167,7 +167,7 @@ Defaults are runtime values, not production recommendations.
 
 <ConfigOption name={"telegram.download-bots"} flag={"--telegram-download-bots"} env={"TELDRIVE_TELEGRAM_DOWNLOAD_BOTS"} defaultValue={"0"} description={"Maximum enabled bots used for download rotation; zero uses the authenticated user"} />
 
-<ConfigOption name={"telegram.download-client-pool"} flag={"--telegram-download-client-pool"} env={"TELDRIVE_TELEGRAM_DOWNLOAD_CLIENT_POOL"} defaultValue={"false"} description={"Keep authenticated Telegram download clients warm between HTTP requests"} />
+<ConfigOption name={"telegram.download-client-pool"} flag={"--telegram-download-client-pool"} env={"TELDRIVE_TELEGRAM_DOWNLOAD_CLIENT_POOL"} defaultValue={"true"} description={"Keep authenticated Telegram download clients warm between HTTP requests"} />
 
 <ConfigOption name={"telegram.download-read-buffers"} flag={"--telegram-download-read-buffers"} env={"TELDRIVE_TELEGRAM_DOWNLOAD_READ_BUFFERS"} defaultValue={"32"} description={"Number of prefetched Telegram download chunks buffered in memory per stream"} />
 
@@ -197,7 +197,7 @@ Defaults are runtime values, not production recommendations.
 
 <ConfigOption name={"telegram.rate-interval"} flag={"--telegram-rate-interval"} env={"TELDRIVE_TELEGRAM_RATE_INTERVAL"} defaultValue={"50ms"} description={"Minimum interval between Telegram API requests per Telegram account"} />
 
-<ConfigOption name={"telegram.rate-limit"} flag={"--telegram-rate-limit"} env={"TELDRIVE_TELEGRAM_RATE_LIMIT"} defaultValue={"true"} description={"Enable Telegram API request rate limiting per Telegram account (user or bot)"} />
+<ConfigOption name={"telegram.rate-limit"} flag={"--telegram-rate-limit"} env={"TELDRIVE_TELEGRAM_RATE_LIMIT"} defaultValue={"false"} description={"Enable Telegram API request rate limiting per Telegram account (user or bot)"} />
 
 <ConfigOption name={"telegram.reconnect-timeout"} flag={"--telegram-reconnect-timeout"} env={"TELDRIVE_TELEGRAM_RECONNECT_TIMEOUT"} defaultValue={"5m0s"} description={"Maximum Telegram reconnect backoff duration"} />
 

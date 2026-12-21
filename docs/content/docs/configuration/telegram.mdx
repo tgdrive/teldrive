@@ -13,12 +13,12 @@ telegram:
   dial-timeout: 10s
   reconnect-timeout: 5m
   max-retries: 10
-  rate-limit: true
+  rate-limit: false
   rate-interval: 50ms
   rate-burst: 10
 ```
 
-Keep rate limiting enabled unless you have a specific reason to change it. The limit applies to each Telegram account separately: your user account and every bot each get their own `rate-interval`/`rate-burst` budget, so adding bots adds request capacity.
+Rate limiting is disabled by default; enable it (`rate-limit: true`) if you want client-side pacing per Telegram account. When enabled, the limit applies to each Telegram account separately: your user account and every bot each get their own `rate-interval`/`rate-burst` budget, so adding bots adds request capacity.
 
 ## NTP clock
 
@@ -48,7 +48,7 @@ Valid range: `1`–`32`. Increase only after measuring throughput and Telegram e
 ```yaml
 telegram:
   download-bots: 0
-  download-client-pool: false
+  download-client-pool: true
   download-read-buffers: 32
   download-read-parallel: 4
 ```

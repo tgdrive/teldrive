@@ -10,7 +10,7 @@ func TestDiskCacheDefaults(t *testing.T) {
 	if cfg.Directory != "" || cfg.MaxSize != 10<<30 || cfg.MinFreeSpace != 1<<30 {
 		t.Fatalf("disk cache defaults = %#v", cfg)
 	}
-	if cfg.ChunkSize != 64<<20 || cfg.ChunkSizeLimit != 1<<30 || cfg.ChunkStreams != 0 || cfg.PollInterval != time.Minute {
+	if cfg.ChunkSize != 64<<20 || cfg.ChunkSizeLimit != 1<<30 || cfg.ChunkStreams != 2 || cfg.ReadAhead != 16<<20 || cfg.PollInterval != time.Minute {
 		t.Fatalf("disk cache tuning defaults = %#v", cfg)
 	}
 }

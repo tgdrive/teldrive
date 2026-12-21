@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/gotd/td/telegram"
 	"github.com/gotd/td/tg"
@@ -46,6 +47,8 @@ type UploadAwareRunner struct {
 	downloadBots int
 	runBotFunc   func(context.Context, int64, *sqlcgen.Bot, int, func(context.Context, *tg.Client) error) error
 }
+
+var _ telegramstore.AccountHealthReporter = (*UploadAwareRunner)(nil)
 
 func NewUploadAwareRunner(pool *pgxpool.Pool, cipher *secureblob.Cipher, factory *telegramstore.Factory, fallback telegramstore.Runner, downloadBots int, rotation ...string) (*UploadAwareRunner, error) {
 	if pool == nil || cipher == nil || factory == nil || fallback == nil || downloadBots < 0 {
@@ -275,27 +278,109 @@ func (r *UploadAwareRunner) runFallback(ctx context.Context, userID int64, opera
 	return r.fallback.Run(ctx, userID, operation, fn)
 }
 
+const (
+	defaultTransientBotCooldown = 5 * time.Second
+	latencyTieBreakThreshold    = 25 * time.Millisecond
+)
+
+// ReportAccountResult feeds chunk-level latency and error/FLOOD_WAIT signals
+// back into bot selection so slow or rate-limited bots are avoided in favor of
+// healthy, faster peers.
+func (r *UploadAwareRunner) ReportAccountResult(accountID int64, latency time.Duration, err error) {
+	if r == nil || accountID <= 0 {
+		return
+	}
+	r.load.reportResult(accountID, latency, err)
+}
+
 // botLoad counts the Telegram connections of active work on each bot in this
 // process: running calls and leased download sessions. Idle warm clients are
 // not counted. Counts are keyed by bot ID, so a bot registered by several users
-// is one load.
+// is one load. It also tracks per-bot EWMA latency and transient/FLOOD_WAIT
+// cooldowns so healthy, faster bots are preferred.
 type botLoad struct {
-	mu          sync.Mutex
-	connections map[int64]int
+	mu            sync.Mutex
+	connections   map[int64]int
+	ewmaLatency   map[int64]int64
+	cooldownUntil map[int64]time.Time
+	nowFn         func() time.Time
 }
 
-// acquire reserves connections on the least-loaded bot. The scan starts at the
-// rotation offset, so equally loaded bots are chosen in round-robin order.
+func (l *botLoad) now() time.Time {
+	if l.nowFn != nil {
+		return l.nowFn()
+	}
+	return time.Now()
+}
+
+func (l *botLoad) reportResult(botID int64, latency time.Duration, err error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if err != nil {
+		if l.cooldownUntil == nil {
+			l.cooldownUntil = make(map[int64]time.Time)
+		}
+		cooldown := defaultTransientBotCooldown
+		if wait, ok := tgerr.AsFloodWait(err); ok && wait > cooldown {
+			cooldown = wait
+		}
+		until := l.now().Add(cooldown)
+		if until.After(l.cooldownUntil[botID]) {
+			l.cooldownUntil[botID] = until
+		}
+		return
+	}
+	if latency <= 0 {
+		return
+	}
+	if l.ewmaLatency == nil {
+		l.ewmaLatency = make(map[int64]int64)
+	}
+	sample := latency.Nanoseconds()
+	if prev, ok := l.ewmaLatency[botID]; ok && prev > 0 {
+		// EWMA with alpha = 0.25 to smooth single-chunk jitter.
+		l.ewmaLatency[botID] = (prev*3 + sample) / 4
+	} else {
+		l.ewmaLatency[botID] = sample
+	}
+}
+
+func (l *botLoad) isBetterCandidate(candidate, best *sqlcgen.Bot, now time.Time) bool {
+	candCooling := !l.cooldownUntil[candidate.BotID].IsZero() && now.Before(l.cooldownUntil[candidate.BotID])
+	bestCooling := !l.cooldownUntil[best.BotID].IsZero() && now.Before(l.cooldownUntil[best.BotID])
+	if candCooling != bestCooling {
+		return !candCooling
+	}
+	candConn := l.connections[candidate.BotID]
+	bestConn := l.connections[best.BotID]
+	if candConn != bestConn {
+		return candConn < bestConn
+	}
+	// Tie-break equal-connection bots by EWMA latency only when both have
+	// observed samples and the difference is meaningful; otherwise preserve
+	// round-robin rotation order.
+	candLat := l.ewmaLatency[candidate.BotID]
+	bestLat := l.ewmaLatency[best.BotID]
+	if candLat > 0 && bestLat > 0 && bestLat-candLat >= latencyTieBreakThreshold.Nanoseconds() {
+		return true
+	}
+	return false
+}
+
+// acquire reserves connections on the healthiest least-loaded bot. The scan
+// starts at the rotation offset, so equally healthy and loaded bots are chosen
+// in round-robin order.
 func (l *botLoad) acquire(bots []*sqlcgen.Bot, rotation uint64, connections int) *sqlcgen.Bot {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.connections == nil {
 		l.connections = make(map[int64]int)
 	}
+	now := l.now()
 	start := int(rotation % uint64(len(bots)))
 	best := bots[start]
 	for offset := 1; offset < len(bots); offset++ {
-		if bot := bots[(start+offset)%len(bots)]; l.connections[bot.BotID] < l.connections[best.BotID] {
+		if bot := bots[(start+offset)%len(bots)]; l.isBetterCandidate(bot, best, now) {
 			best = bot
 		}
 	}

@@ -34,9 +34,16 @@ type AccountLeaser interface {
 	LeaseAccount(ctx context.Context, userID int64, operation Operation, connections int) (AccountLease, error)
 }
 
+// AccountHealthReporter is an optional interface implemented by an AccountLeaser
+// to receive per-chunk latency and error telemetry for health-aware routing.
+type AccountHealthReporter interface {
+	ReportAccountResult(accountID int64, latency time.Duration, err error)
+}
+
 type DownloadClientPoolConfig struct {
-	ReadBuffers  int
-	ReadParallel int
+	ReadBuffers      int
+	ReadParallel     int
+	MaxBotsPerStream int
 }
 
 // DownloadClientPool keeps one authenticated download client warm per user and
@@ -84,6 +91,9 @@ func NewDownloadClientPool(leaser AccountLeaser, config DownloadClientPoolConfig
 	if config.ReadParallel <= 0 {
 		config.ReadParallel = defaultTelegramReadParallel
 	}
+	if config.MaxBotsPerStream <= 0 {
+		config.MaxBotsPerStream = 1
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	pool := &DownloadClientPool{
 		leaser: leaser, config: config, globalCache: c, ctx: ctx, cancel: cancel,
@@ -109,49 +119,166 @@ func (p *DownloadClientPool) OpenDownloadSession(ctx context.Context, userID int
 }
 
 func (p *DownloadClientPool) openDownloadSession(ctx context.Context, userID int64) (DownloadSession, error) {
-	lease, err := p.leaser.LeaseAccount(ctx, userID, OperationDownload, p.config.ReadParallel)
-	if err != nil {
-		return nil, err
-	}
-	entry, created, err := p.lease(downloadClientKey{userID: userID, accountID: lease.AccountID()})
-	if err != nil {
-		lease.Release()
-		return nil, err
-	}
-	if created {
-		p.start(entry, lease)
-	}
-	release := func() {
-		p.release(entry)
-		lease.Release()
-	}
-	select {
-	case <-entry.ready:
-		p.mu.Lock()
-		api, runErr := entry.api, entry.err
-		p.mu.Unlock()
-		if api == nil {
-			release()
-			if runErr == nil {
-				runErr = ErrClientUnavailable
-			}
-			return nil, runErr
+	reporter, _ := p.leaser.(AccountHealthReporter)
+	makeReportFn := func(accountID int64) func(time.Duration, error) {
+		if reporter == nil {
+			return nil
 		}
-		return &gotdDownloadSession{
-			clientID:             entry.clientID,
-			clientFn:             func() (*tg.Client, error) { return p.client(entry, api) },
-			closeFn:              func() error { release(); return nil },
-			downloadReadBuffers:  p.config.ReadBuffers,
-			downloadReadParallel: p.config.ReadParallel,
-			globalCache:          p.globalCache,
-		}, nil
-	case <-ctx.Done():
-		release()
-		return nil, ctx.Err()
-	case <-p.ctx.Done():
-		release()
-		return nil, ErrDownloadClientPoolClosed
+		return func(latency time.Duration, err error) {
+			reporter.ReportAccountResult(accountID, latency, err)
+		}
 	}
+
+	targetStripes := min(p.config.MaxBotsPerStream, p.config.ReadParallel)
+	if targetStripes <= 1 {
+		lease, err := p.leaser.LeaseAccount(ctx, userID, OperationDownload, p.config.ReadParallel)
+		if err != nil {
+			return nil, err
+		}
+		entry, created, err := p.lease(downloadClientKey{userID: userID, accountID: lease.AccountID()})
+		if err != nil {
+			lease.Release()
+			return nil, err
+		}
+		if created {
+			p.start(entry, lease)
+		}
+		release := func() {
+			p.release(entry)
+			lease.Release()
+		}
+		select {
+		case <-entry.ready:
+			p.mu.Lock()
+			api, runErr := entry.api, entry.err
+			clientID := entry.clientID
+			p.mu.Unlock()
+			if api == nil {
+				release()
+				if runErr == nil {
+					runErr = ErrClientUnavailable
+				}
+				return nil, runErr
+			}
+			return &gotdDownloadSession{
+				clientID:             clientID,
+				clientFn:             func() (*tg.Client, error) { return p.client(entry, api) },
+				closeFn:              func() error { release(); return nil },
+				reportFn:             makeReportFn(lease.AccountID()),
+				downloadReadBuffers:  p.config.ReadBuffers,
+				downloadReadParallel: p.config.ReadParallel,
+				globalCache:          p.globalCache,
+			}, nil
+		case <-ctx.Done():
+			release()
+			return nil, ctx.Err()
+		case <-p.ctx.Done():
+			release()
+			return nil, ErrDownloadClientPoolClosed
+		}
+	}
+
+	type acquiredStripe struct {
+		entry *downloadClientEntry
+		lease AccountLease
+	}
+	connsPerStripe := max(1, (p.config.ReadParallel+targetStripes-1)/targetStripes)
+	acquired := make([]acquiredStripe, 0, targetStripes)
+	seenAccounts := make(map[int64]struct{}, targetStripes)
+	releaseAcquired := func(items []acquiredStripe) {
+		for _, item := range items {
+			p.release(item.entry)
+			item.lease.Release()
+		}
+	}
+
+	for i := 0; i < targetStripes; i++ {
+		lease, err := p.leaser.LeaseAccount(ctx, userID, OperationDownload, connsPerStripe)
+		if err != nil {
+			if i == 0 {
+				return nil, err
+			}
+			break
+		}
+		accountID := lease.AccountID()
+		if _, duplicate := seenAccounts[accountID]; duplicate {
+			lease.Release()
+			break
+		}
+		entry, created, err := p.lease(downloadClientKey{userID: userID, accountID: accountID})
+		if err != nil {
+			lease.Release()
+			if i == 0 {
+				return nil, err
+			}
+			break
+		}
+		seenAccounts[accountID] = struct{}{}
+		if created {
+			p.start(entry, lease)
+		}
+		acquired = append(acquired, acquiredStripe{entry: entry, lease: lease})
+	}
+
+	readyStripes := make([]downloadStripe, 0, len(acquired))
+	readyAcquired := make([]acquiredStripe, 0, len(acquired))
+	var firstErr error
+	for i, item := range acquired {
+		select {
+		case <-item.entry.ready:
+			p.mu.Lock()
+			api, runErr := item.entry.api, item.entry.err
+			clientID := item.entry.clientID
+			p.mu.Unlock()
+			if api == nil {
+				p.release(item.entry)
+				item.lease.Release()
+				if firstErr == nil {
+					if runErr != nil {
+						firstErr = runErr
+					} else {
+						firstErr = ErrClientUnavailable
+					}
+				}
+				continue
+			}
+			entry := item.entry
+			readyAcquired = append(readyAcquired, item)
+			readyStripes = append(readyStripes, downloadStripe{
+				accountID: item.lease.AccountID(),
+				clientID:  clientID,
+				clientFn:  func() (*tg.Client, error) { return p.client(entry, api) },
+				reportFn:  makeReportFn(item.lease.AccountID()),
+			})
+		case <-ctx.Done():
+			releaseAcquired(readyAcquired)
+			releaseAcquired(acquired[i:])
+			return nil, ctx.Err()
+		case <-p.ctx.Done():
+			releaseAcquired(readyAcquired)
+			releaseAcquired(acquired[i:])
+			return nil, ErrDownloadClientPoolClosed
+		}
+	}
+
+	if len(readyStripes) == 0 {
+		if firstErr == nil {
+			firstErr = ErrClientUnavailable
+		}
+		return nil, firstErr
+	}
+
+	primary := readyStripes[0]
+	return &gotdDownloadSession{
+		clientID:             primary.clientID,
+		clientFn:             primary.clientFn,
+		reportFn:             primary.reportFn,
+		stripes:              readyStripes,
+		closeFn:              func() error { releaseAcquired(readyAcquired); return nil },
+		downloadReadBuffers:  p.config.ReadBuffers,
+		downloadReadParallel: p.config.ReadParallel,
+		globalCache:          p.globalCache,
+	}, nil
 }
 
 // lease returns the live warm client for key, or registers a new one that the

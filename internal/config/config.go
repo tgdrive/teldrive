@@ -47,7 +47,7 @@ type Telegram struct {
 	DialTimeout          time.Duration   `koanf:"dial-timeout" default:"10s" validate:"gt=0" description:"Telegram connection timeout"`
 	ReconnectTimeout     time.Duration   `koanf:"reconnect-timeout" default:"5m" validate:"gt=0" description:"Maximum Telegram reconnect backoff duration"`
 	MaxRetries           int             `koanf:"max-retries" default:"10" validate:"gte=0" description:"Maximum Telegram transport retry attempts"`
-	RateLimit            bool            `koanf:"rate-limit" default:"true" description:"Enable Telegram API request rate limiting per Telegram account (user or bot)"`
+	RateLimit            bool            `koanf:"rate-limit" default:"false" description:"Enable Telegram API request rate limiting per Telegram account (user or bot)"`
 	RateInterval         time.Duration   `koanf:"rate-interval" default:"50ms" validate:"gt=0" description:"Minimum interval between Telegram API requests per Telegram account"`
 	RateBurst            int             `koanf:"rate-burst" default:"10" validate:"gt=0" description:"Telegram API request burst allowance per Telegram account"`
 	Proxy                string          `koanf:"proxy" default:"" description:"HTTP, HTTPS, or SOCKS5 proxy URL"`
@@ -57,7 +57,7 @@ type Telegram struct {
 	NTPServer            string          `koanf:"ntp-server" default:"pool.ntp.org" validate:"required_if=NTP true" description:"NTP server queried once when the Telegram client factory starts; requires outbound UDP"`
 	UploadThreads        int             `koanf:"upload-threads" default:"8" validate:"min=1,max=32" description:"Concurrent Telegram upload workers"`
 	DownloadBots         int             `koanf:"download-bots" default:"0" validate:"min=0" description:"Maximum enabled bots used for download rotation; zero uses the authenticated user"`
-	DownloadClientPool   bool            `koanf:"download-client-pool" default:"false" description:"Keep authenticated Telegram download clients warm between HTTP requests"`
+	DownloadClientPool   bool            `koanf:"download-client-pool" default:"true" description:"Keep authenticated Telegram download clients warm between HTTP requests"`
 	DownloadReadBuffers  int             `koanf:"download-read-buffers" default:"32" validate:"min=1,max=256" description:"Number of prefetched Telegram download chunks buffered in memory per stream"`
 	DownloadReadParallel int             `koanf:"download-read-parallel" default:"4" validate:"min=1,max=32" description:"Concurrent Telegram chunk fetches per download stream"`
 	RandomizePartNames   bool            `koanf:"randomize-part-names" default:"true" description:"Randomize Telegram document names"`
@@ -138,8 +138,8 @@ type DiskCache struct {
 	ShardDepth     int           `koanf:"shard-depth" default:"1" validate:"min=0,max=16" description:"Number of two-character hash directories in the disk cache"`
 	ChunkSize      size.Size     `koanf:"chunk-size" default:"64MB" validate:"gt=0" description:"Initial origin range chunk size"`
 	ChunkSizeLimit size.Size     `koanf:"chunk-size-limit" default:"1GB" validate:"gt=0" description:"Maximum adaptive origin range chunk size"`
-	ChunkStreams   int           `koanf:"chunk-streams" default:"0" validate:"min=0,max=32" description:"Parallel origin range streams; zero or one uses sequential adaptive reads"`
-	ReadAhead      size.Size     `koanf:"read-ahead" default:"0B" validate:"gte=0" description:"Additional bytes to fetch beyond requested ranges"`
+	ChunkStreams   int           `koanf:"chunk-streams" default:"2" validate:"min=0,max=32" description:"Parallel origin range streams; zero or one uses sequential adaptive reads"`
+	ReadAhead      size.Size     `koanf:"read-ahead" default:"16MB" validate:"gte=0" description:"Additional bytes to fetch beyond requested ranges"`
 	BufferSize     size.Size     `koanf:"buffer-size" default:"16MB" validate:"gte=0" description:"Asynchronous read buffer size per origin stream; zero disables buffering"`
 	HandleCaching  time.Duration `koanf:"handle-caching" default:"5s" validate:"gte=0" description:"Grace period before closing unused disk cache handles"`
 	Retries        int           `koanf:"retries" default:"10" validate:"min=1,max=100" description:"Maximum low-level disk cache read attempts"`

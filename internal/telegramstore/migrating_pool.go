@@ -14,6 +14,26 @@ import (
 
 var errMigratingPoolClosed = errors.New("Telegram connection pool closed")
 
+type targetDCContextKey struct{}
+
+// WithTargetDC attaches a known Telegram file DC hint to ctx so migratingPool
+// can route upload.getFile directly to the target DC without an extra round
+// trip and rate-limit charge on the home DC.
+func WithTargetDC(ctx context.Context, dc int) context.Context {
+	if dc <= 0 {
+		return ctx
+	}
+	return context.WithValue(ctx, targetDCContextKey{}, dc)
+}
+
+func targetDC(ctx context.Context) (int, bool) {
+	if ctx == nil {
+		return 0, false
+	}
+	dc, ok := ctx.Value(targetDCContextKey{}).(int)
+	return dc, ok && dc > 0
+}
+
 type dcPoolEntry struct {
 	ready chan struct{}
 	pool  telegram.CloseInvoker
@@ -24,13 +44,16 @@ type dcPoolEntry struct {
 // migratingPool mirrors gotd's invokeDirect/invokeSub handling for file and
 // stats redirects without migrating the primary session. Unlike invokeSub's
 // single-connection pool, target pools retain the configured connection count.
-// Each request starts on the home DC: different files may live on different DCs.
+// When a target DC hint is present on ctx and already known to differ from the
+// home DC (or already has an open target pool), requests route directly to that
+// DC without hitting the home DC first.
 type migratingPool struct {
 	home   telegram.CloseInvoker
 	api    tg.Invoker
 	open   func(context.Context, int) (telegram.CloseInvoker, error)
 	wrap   func(tg.Invoker) tg.Invoker
 	mu     sync.Mutex
+	homeDC int
 	pools  map[int]*dcPoolEntry
 	closed bool
 }
@@ -39,14 +62,45 @@ func newMigratingPool(home telegram.CloseInvoker, open func(context.Context, int
 	return &migratingPool{home: home, api: wrap(home), open: open, wrap: wrap, pools: make(map[int]*dcPoolEntry)}
 }
 
+func (p *migratingPool) setHomeDC(dc int) {
+	if dc <= 0 {
+		return
+	}
+	p.mu.Lock()
+	if p.homeDC == 0 {
+		p.homeDC = dc
+	}
+	p.mu.Unlock()
+}
+
 func (p *migratingPool) Invoke(ctx context.Context, input bin.Encoder, output bin.Decoder) error {
+	hintDC, hasHint := targetDC(ctx)
 	p.mu.Lock()
 	closed := p.closed
+	homeDC := p.homeDC
+	_, hasTargetPool := p.pools[hintDC]
 	p.mu.Unlock()
 	if closed {
 		return errMigratingPoolClosed
 	}
+
+	// Route directly to the hinted DC when we already know it is not the home DC
+	// or when an authorized target pool for that DC already exists.
+	if hasHint && ((homeDC > 0 && hintDC != homeDC) || (homeDC == 0 && hasTargetPool)) {
+		err := p.invokeSub(ctx, hintDC, input, output)
+		if rpcErr, ok := tgerr.As(err); ok && rpcErr.IsOneOf("FILE_MIGRATE", "STATS_MIGRATE") && rpcErr.Argument > 0 && rpcErr.Argument != hintDC {
+			return p.invokeSub(ctx, rpcErr.Argument, input, output)
+		}
+		return err
+	}
+
 	err := p.api.Invoke(ctx, input, output)
+	if err == nil {
+		if hasHint && homeDC == 0 {
+			p.setHomeDC(hintDC)
+		}
+		return nil
+	}
 	rpcErr, ok := tgerr.As(err)
 	if !ok || !rpcErr.IsOneOf("FILE_MIGRATE", "STATS_MIGRATE") || rpcErr.Argument <= 0 {
 		return err

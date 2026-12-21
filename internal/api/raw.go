@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 
 	"github.com/google/uuid"
@@ -188,8 +189,15 @@ func (h *RawHandler) streamFile(ctx context.Context, w http.ResponseWriter, user
 	w.Header().Set("X-Accel-Buffering", "no")
 	w.WriteHeader(status)
 	_, err = w.Write(first[:firstN])
-	if err == nil {
-		_, err = io.CopyN(w, download.Reader, rangeSpec.Length-int64(firstN))
+	remaining := rangeSpec.Length - int64(firstN)
+	if err == nil && remaining > 0 {
+		bufPtr := streamCopyBufPool.Get().(*[]byte)
+		var written int64
+		written, err = io.CopyBuffer(w, io.LimitReader(download.Reader, remaining), *bufPtr)
+		streamCopyBufPool.Put(bufPtr)
+		if err == nil && written < remaining {
+			err = io.ErrUnexpectedEOF
+		}
 	}
 	if err != nil && !isExpectedStreamEnd(ctx, err) {
 		// Headers are already committed, so a JSON error response cannot replace
@@ -201,6 +209,15 @@ func (h *RawHandler) streamFile(ctx context.Context, w http.ResponseWriter, user
 
 // streamFirstRead is how much of a stream is read before the response status is sent.
 const streamFirstRead = 64 << 10
+
+const streamCopyBufferSize = 256 << 10
+
+var streamCopyBufPool = sync.Pool{
+	New: func() any {
+		buf := make([]byte, streamCopyBufferSize)
+		return &buf
+	},
+}
 
 // mapStreamError is the response for a stream that failed before its first byte: errors with
 // their own status keep it, anything else is Telegram (the storage behind the request) failing.
