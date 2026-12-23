@@ -149,8 +149,8 @@ func TestRuntimeResetPeriodicJobsRestoresDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ResetPeriodicJobs() error = %v", err)
 	}
-	if len(reset) != 3 {
-		t.Fatalf("reset periodic jobs = %d, want 3", len(reset))
+	if len(reset) != 4 {
+		t.Fatalf("reset periodic jobs = %d, want 4", len(reset))
 	}
 	resetByID := make(map[string]PeriodicJob, len(reset))
 	for _, job := range reset {
@@ -165,12 +165,15 @@ func TestRuntimeResetPeriodicJobsRestoresDefaults(t *testing.T) {
 	if job := resetByID[folderSizeRollupPeriodicID]; job.Schedule.CronExpression != folderSizeRollupDefaultCron || len(job.Args) != 0 {
 		t.Fatalf("reset folder size rollup job = %#v", job)
 	}
+	if job := resetByID[botHealthPeriodicID]; job.Schedule.CronExpression != botHealthDefaultCron || len(job.Args) != 0 {
+		t.Fatalf("reset bot health job = %#v", job)
+	}
 
 	persisted, err := runtime.ListPeriodicJobs(ctx)
 	if err != nil {
 		t.Fatalf("ListPeriodicJobs() error = %v", err)
 	}
-	if len(persisted) != 3 {
+	if len(persisted) != 4 {
 		t.Fatalf("persisted periodic jobs after reset = %#v", persisted)
 	}
 }
