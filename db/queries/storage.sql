@@ -78,13 +78,20 @@ SELECT
     c.selected,
     c.health::text AS health,
     c.last_checked_at,
-    COALESCE(count(f.id), 0)::bigint AS part_count,
-    COALESCE(sum(fp.stored_size) FILTER (WHERE f.id IS NOT NULL), 0)::bigint AS stored_bytes
+    COALESCE(usage.part_count, 0)::bigint AS part_count,
+    COALESCE(usage.stored_bytes, 0)::bigint AS stored_bytes
 FROM /* TEMPLATE: schema */channels c
-LEFT JOIN /* TEMPLATE: schema */file_parts fp ON fp.channel_id = c.channel_id
-LEFT JOIN /* TEMPLATE: schema */files f ON f.id = fp.file_id AND f.user_id = c.user_id AND f.status = 'active'
+LEFT JOIN (
+    -- Add up the parts before joining channels, so the scan can run in parallel
+    -- and the grouping handles one key instead of every channel column.
+    SELECT fp.channel_id, count(*) AS part_count, sum(fp.stored_size) AS stored_bytes
+    FROM /* TEMPLATE: schema */file_parts fp
+    JOIN /* TEMPLATE: schema */files f ON f.id = fp.file_id
+    WHERE f.user_id = sqlc.arg(user_id)
+      AND f.status = 'active'
+    GROUP BY fp.channel_id
+) usage ON usage.channel_id = c.channel_id
 WHERE c.user_id = sqlc.arg(user_id)
-GROUP BY c.channel_id, c.name, c.selected, c.health, c.last_checked_at
 ORDER BY c.selected DESC, stored_bytes DESC, c.channel_id;
 
 -- name: ListRecentStorageActivity :many
