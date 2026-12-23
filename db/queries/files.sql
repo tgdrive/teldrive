@@ -247,33 +247,33 @@ WHERE user_id = sqlc.arg(user_id)
   AND status = 'active';
 
 -- name: ListFilesAdvanced :many
-WITH RECURSIVE scope_files AS (
-  SELECT root.id
-  FROM /* TEMPLATE: schema */files root
-  WHERE sqlc.arg(scope)::text IN ('drive', 'recursive')
-    AND sqlc.narg(scope_folder)::uuid IS NULL
-    AND root.user_id = sqlc.arg(user_id) AND root.parent_id IS NULL
-  UNION ALL
-  SELECT child.id
-  FROM /* TEMPLATE: schema */files child
-  JOIN /* TEMPLATE: schema */files selected ON selected.id = sqlc.narg(scope_folder)::uuid
+-- A search over the whole drive needs no walk: user_id already limits the rows.
+-- A folder search walks folders only, never every file below them.
+WITH RECURSIVE scope_folders AS (
+  SELECT selected.id
+  FROM /* TEMPLATE: schema */files selected
   WHERE sqlc.arg(scope)::text = 'recursive'
+    AND selected.id = sqlc.narg(scope_folder)::uuid
     AND selected.user_id = sqlc.arg(user_id)
     AND selected.kind = 'folder' AND selected.status = 'active'
-    AND child.parent_id = selected.id AND child.user_id = sqlc.arg(user_id)
   UNION ALL
   SELECT child.id
   FROM /* TEMPLATE: schema */files child
-  JOIN scope_files parent ON child.parent_id = parent.id
-  WHERE sqlc.arg(scope)::text IN ('drive', 'recursive')
-    AND child.user_id = sqlc.arg(user_id)
+  JOIN scope_folders parent ON child.parent_id = parent.id
+  WHERE child.user_id = sqlc.arg(user_id) AND child.kind = 'folder'
 )
 SELECT f.*
 FROM /* TEMPLATE: schema */files f
 WHERE f.user_id = sqlc.arg(user_id)
   AND (
     (sqlc.arg(scope)::text = 'folder' AND f.parent_id IS NOT DISTINCT FROM sqlc.narg(parent_id)::uuid)
-    OR (sqlc.arg(scope)::text <> 'folder' AND f.id IN (SELECT id FROM scope_files))
+    OR (
+      sqlc.arg(scope)::text <> 'folder'
+      AND (
+        sqlc.narg(scope_folder)::uuid IS NULL
+        OR f.parent_id IN (SELECT id FROM scope_folders)
+      )
+    )
     OR (
       sqlc.arg(status)::/* TEMPLATE: schema */file_status = 'trashed'
       AND sqlc.narg(parent_id)::uuid IS NULL
