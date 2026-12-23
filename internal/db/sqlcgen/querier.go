@@ -184,6 +184,7 @@ type Querier interface {
 	RevokeSession(ctx context.Context, arg RevokeSessionParams) (int64, error)
 	RevokeSharesForFileSubtree(ctx context.Context, arg RevokeSharesForFileSubtreeParams) error
 	RevokeSharesForFileSubtrees(ctx context.Context, arg RevokeSharesForFileSubtreesParams) error
+	// Carry each folder's own total up to its ancestors, so only folders recurse.
 	RollupFolderSizes(ctx context.Context) (int64, error)
 	RotateSessionRefreshToken(ctx context.Context, arg RotateSessionRefreshTokenParams) (*Session, error)
 	SearchUsersForShare(ctx context.Context, arg SearchUsersForShareParams) ([]*User, error)
