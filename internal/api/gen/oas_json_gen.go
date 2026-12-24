@@ -14908,6 +14908,8 @@ func (s *InterfaceLocale) Decode(d *jx.Decoder) error {
 		*s = InterfaceLocaleDe
 	case InterfaceLocaleZhCN:
 		*s = InterfaceLocaleZhCN
+	case InterfaceLocaleKo:
+		*s = InterfaceLocaleKo
 	default:
 		*s = InterfaceLocale(v)
 	}

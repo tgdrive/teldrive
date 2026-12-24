@@ -188,6 +188,6 @@ func (u PreferencesUpdate) valid() bool {
 		(u.UploadPartSize == nil || (*u.UploadPartSize >= preferencePartSizeStep && *u.UploadPartSize <= 2<<30 && *u.UploadPartSize%preferencePartSizeStep == 0)) &&
 		(u.UploadConflictPolicy == nil || *u.UploadConflictPolicy == "fail" || *u.UploadConflictPolicy == "rename" || *u.UploadConflictPolicy == "replace") &&
 		choice(u.FileSort, "name", "updatedAt", "size") && choice(u.FileOrder, "asc", "desc") &&
-		choice(u.Theme, "system", "light", "dark") && choice(u.Locale, "en", "es", "pt-BR", "ru", "fr", "de", "zh-CN") &&
+		choice(u.Theme, "system", "light", "dark") && choice(u.Locale, "en", "es", "pt-BR", "ru", "fr", "de", "zh-CN", "ko") &&
 		(u.Captions == nil || u.Captions.valid())
 }

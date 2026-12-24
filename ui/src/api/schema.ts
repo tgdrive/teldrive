@@ -1717,7 +1717,7 @@ export interface components {
         /** @enum {string} */
         ThemePreference: "system" | "light" | "dark";
         /** @enum {string} */
-        InterfaceLocale: "en" | "es" | "pt-BR" | "ru" | "fr" | "de" | "zh-CN";
+        InterfaceLocale: "en" | "es" | "pt-BR" | "ru" | "fr" | "de" | "zh-CN" | "ko";
         AppearancePreferences: {
             theme: components["schemas"]["ThemePreference"];
             /** @description Interface language; absent until the user picks one, so clients fall back to browser detection. */

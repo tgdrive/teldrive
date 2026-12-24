@@ -6298,6 +6298,7 @@ const (
 	InterfaceLocaleFr   InterfaceLocale = "fr"
 	InterfaceLocaleDe   InterfaceLocale = "de"
 	InterfaceLocaleZhCN InterfaceLocale = "zh-CN"
+	InterfaceLocaleKo   InterfaceLocale = "ko"
 )
 
 // AllValues returns all InterfaceLocale values.
@@ -6310,6 +6311,7 @@ func (InterfaceLocale) AllValues() []InterfaceLocale {
 		InterfaceLocaleFr,
 		InterfaceLocaleDe,
 		InterfaceLocaleZhCN,
+		InterfaceLocaleKo,
 	}
 }
 
@@ -6329,6 +6331,8 @@ func (s InterfaceLocale) MarshalText() ([]byte, error) {
 	case InterfaceLocaleDe:
 		return []byte(s), nil
 	case InterfaceLocaleZhCN:
+		return []byte(s), nil
+	case InterfaceLocaleKo:
 		return []byte(s), nil
 	default:
 		return nil, errors.Errorf("invalid value: %q", s)
@@ -6358,6 +6362,9 @@ func (s *InterfaceLocale) UnmarshalText(data []byte) error {
 		return nil
 	case InterfaceLocaleZhCN:
 		*s = InterfaceLocaleZhCN
+		return nil
+	case InterfaceLocaleKo:
+		*s = InterfaceLocaleKo
 		return nil
 	default:
 		return errors.Errorf("invalid value: %q", data)
