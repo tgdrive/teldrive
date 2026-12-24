@@ -2638,6 +2638,8 @@ func (s InterfaceLocale) Validate() error {
 		return nil
 	case "zh-CN":
 		return nil
+	case "ko":
+		return nil
 	default:
 		return errors.Errorf("invalid value: %v", s)
 	}

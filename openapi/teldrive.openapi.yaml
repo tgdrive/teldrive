@@ -6591,6 +6591,7 @@ components:
         - fr
         - de
         - zh-CN
+        - ko
     AppearancePreferences:
       type: object
       required:

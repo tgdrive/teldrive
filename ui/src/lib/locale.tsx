@@ -32,6 +32,7 @@ function detectLocale(): AppLocale {
   if (language.startsWith("fr")) return "fr";
   if (language.startsWith("de")) return "de";
   if (language.startsWith("zh")) return "zh-CN";
+  if (language.startsWith("ko")) return "ko";
   if (language.startsWith("en")) return "en";
   return "en";
 }

@@ -138,6 +138,7 @@ enum InterfaceLocale {
   fr: "fr",
   de: "de",
   zhCN: "zh-CN",
+  ko: "ko",
 }
 
 model UploadPreferences {

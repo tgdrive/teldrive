@@ -47,16 +47,16 @@ export const englishMessages = {
   autoDetect: "Auto-detect",
 } as const;
 
-const languages = ["es", "pt-br", "ru", "fr", "de", "zh-cn"] as const;
-type Row = readonly [string, string, string, string, string, string];
+const languages = ["es", "pt-br", "ru", "fr", "de", "zh-cn", "ko"] as const;
+type Row = readonly [string, string, string, string, string, string, string];
 type Alias = "contextMenuPlay" | "contextMenuPause" | "contextMenuLoop";
 type Universal = "aspectRatio16" | "aspectRatio4" | "aspectRatio21";
 
-// Columns: Spanish, Brazilian Portuguese, Russian, French, German, Simplified Chinese.
+// Columns: Spanish, Brazilian Portuguese, Russian, French, German, Simplified Chinese, Korean.
 // Every non-symbolic English key must have a translation in every language.
 const rows = {
-  play: ["Reproducir", "Reproduzir", "Воспроизвести", "Lire", "Abspielen", "播放"],
-  pause: ["Pausar", "Pausar", "Пауза", "Pause", "Pause", "暂停"],
+  play: ["Reproducir", "Reproduzir", "Воспроизвести", "Lire", "Abspielen", "播放", "재생"],
+  pause: ["Pausar", "Pausar", "Пауза", "Pause", "Pause", "暂停", "일시정지"],
   replay: [
     "Volver a reproducir",
     "Reproduzir novamente",
@@ -64,8 +64,17 @@ const rows = {
     "Relire",
     "Erneut abspielen",
     "重播",
+    "다시 재생",
   ],
-  mute: ["Silenciar", "Silenciar", "Выключить звук", "Couper le son", "Stummschalten", "静音"],
+  mute: [
+    "Silenciar",
+    "Silenciar",
+    "Выключить звук",
+    "Couper le son",
+    "Stummschalten",
+    "静音",
+    "음소거",
+  ],
   unmute: [
     "Activar sonido",
     "Ativar som",
@@ -73,8 +82,17 @@ const rows = {
     "Rétablir le son",
     "Ton einschalten",
     "取消静音",
+    "음소거 해제",
   ],
-  settings: ["Ajustes", "Configurações", "Настройки", "Paramètres", "Einstellungen", "设置"],
+  settings: [
+    "Ajustes",
+    "Configurações",
+    "Настройки",
+    "Paramètres",
+    "Einstellungen",
+    "设置",
+    "설정",
+  ],
   pip: [
     "Imagen en imagen",
     "Picture-in-Picture",
@@ -82,6 +100,7 @@ const rows = {
     "Image dans l’image",
     "Bild im Bild",
     "画中画",
+    "PIP 모드",
   ],
   pipExit: [
     "Salir de imagen en imagen",
@@ -90,6 +109,7 @@ const rows = {
     "Quitter l’image dans l’image",
     "Bild im Bild beenden",
     "退出画中画",
+    "PIP 모드 종료",
   ],
   miniPlayer: [
     "Minirreproductor",
@@ -98,6 +118,7 @@ const rows = {
     "Mini-lecteur",
     "Miniplayer",
     "迷你播放器",
+    "미니 플레이어",
   ],
   exitMiniPlayer: [
     "Salir del minirreproductor",
@@ -106,6 +127,7 @@ const rows = {
     "Quitter le mini-lecteur",
     "Miniplayer beenden",
     "退出迷你播放器",
+    "미니 플레이어 종료",
   ],
   fullscreen: [
     "Pantalla completa",
@@ -114,6 +136,7 @@ const rows = {
     "Plein écran",
     "Vollbild",
     "全屏",
+    "전체 화면",
   ],
   fullscreenExit: [
     "Salir de pantalla completa",
@@ -122,11 +145,12 @@ const rows = {
     "Quitter le plein écran",
     "Vollbild beenden",
     "退出全屏",
+    "전체 화면 종료",
   ],
-  speed: ["Velocidad", "Velocidade", "Скорость", "Vitesse", "Geschwindigkeit", "速度"],
-  quality: ["Calidad", "Qualidade", "Качество", "Qualité", "Qualität", "画质"],
-  subtitles: ["Subtítulos", "Legendas", "Субтитры", "Sous-titres", "Untertitel", "字幕"],
-  off: ["Desactivado", "Desativado", "Выключено", "Désactivé", "Aus", "关闭"],
+  speed: ["Velocidad", "Velocidade", "Скорость", "Vitesse", "Geschwindigkeit", "速度", "속도"],
+  quality: ["Calidad", "Qualidade", "Качество", "Qualité", "Qualität", "画质", "화질"],
+  subtitles: ["Subtítulos", "Legendas", "Субтитры", "Sous-titres", "Untertitel", "字幕", "자막"],
+  off: ["Desactivado", "Desativado", "Выключено", "Désactivé", "Aus", "关闭", "끄기"],
   loadSubtitleFile: [
     "Cargar archivo de subtítulos…",
     "Carregar arquivo de legendas…",
@@ -134,6 +158,7 @@ const rows = {
     "Charger un fichier de sous-titres…",
     "Untertiteldatei laden…",
     "加载字幕文件…",
+    "자막 파일 불러오기…",
   ],
   findSubtitlesOnline: [
     "Buscar subtítulos en línea",
@@ -142,8 +167,9 @@ const rows = {
     "Rechercher des sous-titres en ligne",
     "Untertitel online suchen",
     "在线查找字幕",
+    "온라인에서 자막 찾기",
   ],
-  subtitleSearch: ["Buscar", "Buscar", "Поиск", "Rechercher", "Suchen", "搜索"],
+  subtitleSearch: ["Buscar", "Buscar", "Поиск", "Rechercher", "Suchen", "搜索", "검색"],
   subtitleSearchPlaceholder: [
     "Buscar subtítulos…",
     "Buscar legendas…",
@@ -151,8 +177,9 @@ const rows = {
     "Rechercher des sous-titres…",
     "Untertitel suchen…",
     "搜索字幕…",
+    "자막 검색…",
   ],
-  subtitleSource: ["Fuente", "Fonte", "Источник", "Source", "Quelle", "来源"],
+  subtitleSource: ["Fuente", "Fonte", "Источник", "Source", "Quelle", "来源", "출처"],
   subtitleAllSources: [
     "Todas las fuentes",
     "Todas as fontes",
@@ -160,8 +187,9 @@ const rows = {
     "Toutes les sources",
     "Alle Quellen",
     "所有来源",
+    "모든 출처",
   ],
-  subtitleLanguage: ["Idioma", "Idioma", "Язык", "Langue", "Sprache", "语言"],
+  subtitleLanguage: ["Idioma", "Idioma", "Язык", "Langue", "Sprache", "语言", "언어"],
   subtitleAllLanguages: [
     "Todos los idiomas",
     "Todos os idiomas",
@@ -169,6 +197,7 @@ const rows = {
     "Toutes les langues",
     "Alle Sprachen",
     "所有语言",
+    "모든 언어",
   ],
   subtitleNoResults: [
     "No se encontraron subtítulos",
@@ -177,8 +206,17 @@ const rows = {
     "Aucun sous-titre trouvé",
     "Keine Untertitel gefunden",
     "未找到字幕",
+    "자막을 찾을 수 없습니다",
   ],
-  subtitleSearching: ["Buscando…", "Buscando…", "Поиск…", "Recherche…", "Suche…", "正在搜索…"],
+  subtitleSearching: [
+    "Buscando…",
+    "Buscando…",
+    "Поиск…",
+    "Recherche…",
+    "Suche…",
+    "正在搜索…",
+    "검색 중…",
+  ],
   captionAppearance: [
     "Aspecto de los subtítulos",
     "Aparência das legendas",
@@ -186,6 +224,7 @@ const rows = {
     "Apparence des sous-titres",
     "Untertiteldarstellung",
     "字幕外观",
+    "자막 모양",
   ],
   captionSize: [
     "Tamaño del texto",
@@ -194,6 +233,7 @@ const rows = {
     "Taille du texte",
     "Textgröße",
     "文字大小",
+    "글자 크기",
   ],
   captionTextColor: [
     "Color del texto",
@@ -202,6 +242,7 @@ const rows = {
     "Couleur du texte",
     "Textfarbe",
     "文字颜色",
+    "글자 색",
   ],
   captionBackgroundColor: [
     "Color de fondo",
@@ -210,6 +251,7 @@ const rows = {
     "Couleur de fond",
     "Hintergrundfarbe",
     "背景颜色",
+    "배경 색",
   ],
   captionBackgroundOpacity: [
     "Opacidad del fondo",
@@ -218,15 +260,32 @@ const rows = {
     "Opacité du fond",
     "Hintergrunddeckkraft",
     "背景不透明度",
+    "배경 불투명도",
   ],
-  captionSmall: ["Pequeño", "Pequeno", "Маленький", "Petit", "Klein", "小"],
-  captionMedium: ["Predeterminado", "Padrão", "По умолчанию", "Par défaut", "Standard", "默认"],
-  captionLarge: ["Grande", "Grande", "Большой", "Grand", "Groß", "大"],
-  captionReset: ["Restablecer", "Redefinir", "Сбросить", "Réinitialiser", "Zurücksetzen", "重置"],
-  captionSave: ["Guardar", "Salvar", "Сохранить", "Enregistrer", "Speichern", "保存"],
-  captionSaved: ["Guardado", "Salvo", "Сохранено", "Enregistré", "Gespeichert", "已保存"],
-  captionFontFamily: ["Fuente", "Fonte", "Шрифт", "Police", "Schriftart", "字体"],
-  captionFontScale: ["Escala", "Escala", "Масштаб", "Échelle", "Skalierung", "缩放"],
+  captionSmall: ["Pequeño", "Pequeno", "Маленький", "Petit", "Klein", "小", "작게"],
+  captionMedium: [
+    "Predeterminado",
+    "Padrão",
+    "По умолчанию",
+    "Par défaut",
+    "Standard",
+    "默认",
+    "기본",
+  ],
+  captionLarge: ["Grande", "Grande", "Большой", "Grand", "Groß", "大", "크게"],
+  captionReset: [
+    "Restablecer",
+    "Redefinir",
+    "Сбросить",
+    "Réinitialiser",
+    "Zurücksetzen",
+    "重置",
+    "초기화",
+  ],
+  captionSave: ["Guardar", "Salvar", "Сохранить", "Enregistrer", "Speichern", "保存", "저장"],
+  captionSaved: ["Guardado", "Salvo", "Сохранено", "Enregistré", "Gespeichert", "已保存", "저장됨"],
+  captionFontFamily: ["Fuente", "Fonte", "Шрифт", "Police", "Schriftart", "字体", "글꼴"],
+  captionFontScale: ["Escala", "Escala", "Масштаб", "Échelle", "Skalierung", "缩放", "배율"],
   captionTextOpacity: [
     "Opacidad del texto",
     "Opacidade do texto",
@@ -234,6 +293,7 @@ const rows = {
     "Opacité du texte",
     "Textdeckkraft",
     "文字不透明度",
+    "글자 불투명도",
   ],
   captionEdgeStyle: [
     "Efecto de borde",
@@ -242,10 +302,11 @@ const rows = {
     "Effet de bord",
     "Randeffekt",
     "边缘效果",
+    "테두리 효과",
   ],
-  captionEdgeNone: ["Ninguno", "Nenhum", "Нет", "Aucun", "Keiner", "无"],
-  captionEdgeShadow: ["Sombra", "Sombra", "Тень", "Ombre", "Schatten", "阴影"],
-  captionEdgeOutline: ["Contorno", "Contorno", "Обводка", "Contour", "Umriss", "描边"],
+  captionEdgeNone: ["Ninguno", "Nenhum", "Нет", "Aucun", "Keiner", "无", "없음"],
+  captionEdgeShadow: ["Sombra", "Sombra", "Тень", "Ombre", "Schatten", "阴影", "그림자"],
+  captionEdgeOutline: ["Contorno", "Contorno", "Обводка", "Contour", "Umriss", "描边", "외곽선"],
   captionEdgeColor: [
     "Color del borde",
     "Cor da borda",
@@ -253,6 +314,7 @@ const rows = {
     "Couleur du bord",
     "Randfarbe",
     "边缘颜色",
+    "테두리 색",
   ],
   captionPosition: [
     "Posición vertical",
@@ -261,6 +323,7 @@ const rows = {
     "Position verticale",
     "Vertikale Position",
     "垂直位置",
+    "세로 위치",
   ],
   captionLineHeight: [
     "Interlineado",
@@ -269,6 +332,7 @@ const rows = {
     "Interligne",
     "Zeilenabstand",
     "行距",
+    "줄 간격",
   ],
   captionDelay: [
     "Retraso de subtítulos",
@@ -277,6 +341,7 @@ const rows = {
     "Décalage des sous-titres",
     "Untertitelverzögerung",
     "字幕延迟",
+    "자막 싱크",
   ],
   captionPreview: [
     "Vista previa de subtítulos",
@@ -285,6 +350,7 @@ const rows = {
     "Aperçu des sous-titres",
     "Untertitelvorschau",
     "字幕预览",
+    "자막 미리보기",
   ],
   subtitleLoadError: [
     "No se pudieron cargar los subtítulos",
@@ -293,6 +359,7 @@ const rows = {
     "Impossible de charger les sous-titres",
     "Untertitel konnten nicht geladen werden",
     "无法加载字幕",
+    "자막을 불러올 수 없습니다",
   ],
   endedTitle: [
     "La reproducción ha terminado",
@@ -301,6 +368,7 @@ const rows = {
     "La lecture est terminée",
     "Wiedergabe beendet",
     "播放已结束",
+    "끝까지 시청했습니다",
   ],
   screenshot: [
     "Captura de pantalla",
@@ -309,9 +377,10 @@ const rows = {
     "Capture d’écran",
     "Screenshot",
     "截图",
+    "스크린샷",
   ],
-  flip: ["Voltear", "Inverter", "Отражение", "Retourner", "Spiegeln", "翻转"],
-  flipNormal: ["Normal", "Normal", "Обычное", "Normal", "Normal", "正常"],
+  flip: ["Voltear", "Inverter", "Отражение", "Retourner", "Spiegeln", "翻转", "뒤집기"],
+  flipNormal: ["Normal", "Normal", "Обычное", "Normal", "Normal", "正常", "보통"],
   flipHorizontal: [
     "Horizontal",
     "Horizontal",
@@ -319,8 +388,9 @@ const rows = {
     "Horizontal",
     "Horizontal",
     "水平",
+    "좌우",
   ],
-  flipVertical: ["Vertical", "Vertical", "По вертикали", "Vertical", "Vertikal", "垂直"],
+  flipVertical: ["Vertical", "Vertical", "По вертикали", "Vertical", "Vertikal", "垂直", "상하"],
   aspectRatio: [
     "Relación de aspecto",
     "Proporção da imagem",
@@ -328,6 +398,7 @@ const rows = {
     "Format d’image",
     "Seitenverhältnis",
     "宽高比",
+    "화면 비율",
   ],
   aspectRatioDefault: [
     "Predeterminado",
@@ -336,8 +407,9 @@ const rows = {
     "Par défaut",
     "Standard",
     "默认",
+    "기본",
   ],
-  aspectRatioFill: ["Estirar", "Preencher", "Растянуть", "Étirer", "Strecken", "拉伸"],
+  aspectRatioFill: ["Estirar", "Preencher", "Растянуть", "Étirer", "Strecken", "拉伸", "채우기"],
   aspectRatioCover: [
     "Recortar / cubrir",
     "Cortar / cobrir",
@@ -345,8 +417,17 @@ const rows = {
     "Rogner / couvrir",
     "Zuschneiden / ausfüllen",
     "裁剪 / 填充",
+    "자르기 / 맞추기",
   ],
-  continue: ["Continuar", "Continuar", "Продолжить", "Continuer", "Fortsetzen", "继续"],
+  continue: [
+    "Continuar",
+    "Continuar",
+    "Продолжить",
+    "Continuer",
+    "Fortsetzen",
+    "继续",
+    "이어 보기",
+  ],
   continuePlay: [
     "Continuar desde",
     "Continuar a partir de",
@@ -354,6 +435,7 @@ const rows = {
     "Reprendre à",
     "Fortsetzen bei",
     "从此处继续播放",
+    "이어서 재생할 위치",
   ],
   continueStartOver: [
     "Empezar de nuevo",
@@ -362,8 +444,9 @@ const rows = {
     "Recommencer",
     "Von vorne beginnen",
     "从头开始",
+    "처음부터",
   ],
-  dismiss: ["Cerrar", "Fechar", "Закрыть", "Fermer", "Schließen", "关闭"],
+  dismiss: ["Cerrar", "Fechar", "Закрыть", "Fermer", "Schließen", "关闭", "닫기"],
   error: [
     "Se ha producido un error",
     "Ocorreu um erro",
@@ -371,8 +454,17 @@ const rows = {
     "Une erreur est survenue",
     "Ein Fehler ist aufgetreten",
     "发生错误",
+    "오류가 발생했습니다",
   ],
-  retry: ["Reintentar", "Tentar novamente", "Повторить", "Réessayer", "Erneut versuchen", "重试"],
+  retry: [
+    "Reintentar",
+    "Tentar novamente",
+    "Повторить",
+    "Réessayer",
+    "Erneut versuchen",
+    "重试",
+    "다시 시도",
+  ],
   infoPanel: [
     "Estadísticas de depuración",
     "Estatísticas de depuração",
@@ -380,9 +472,10 @@ const rows = {
     "Statistiques de débogage",
     "Debug-Statistiken",
     "调试统计",
+    "디버그 통계",
   ],
-  loop: ["Repetir", "Repetir", "Повтор", "Boucle", "Wiederholen", "循环"],
-  audio: ["Audio", "Áudio", "Аудио", "Audio", "Audio", "音轨"],
+  loop: ["Repetir", "Repetir", "Повтор", "Boucle", "Wiederholen", "循环", "반복"],
+  audio: ["Audio", "Áudio", "Аудио", "Audio", "Audio", "音轨", "오디오"],
   audioUnsupported: [
     "No compatible con este navegador",
     "Não compatível com este navegador",
@@ -390,6 +483,7 @@ const rows = {
     "Non pris en charge par ce navigateur",
     "Von diesem Browser nicht unterstützt",
     "此浏览器不支持",
+    "이 브라우저에서 지원하지 않음",
   ],
   subtitleUnsupported: [
     "No compatible",
@@ -398,6 +492,7 @@ const rows = {
     "Non pris en charge",
     "Nicht unterstützt",
     "不支持",
+    "지원하지 않음",
   ],
   loadingTracks: [
     "Leyendo pistas de audio y subtítulos…",
@@ -406,6 +501,7 @@ const rows = {
     "Lecture des pistes audio et des sous-titres…",
     "Audiotracks und Untertitel werden gelesen…",
     "正在读取音轨和字幕…",
+    "오디오 트랙과 자막을 읽는 중…",
   ],
   preparingPlayback: [
     "Preparando audio…",
@@ -414,6 +510,7 @@ const rows = {
     "Préparation de l’audio…",
     "Audio wird vorbereitet…",
     "正在准备音频…",
+    "오디오 준비 중…",
   ],
   startingPlayback: [
     "Iniciando reproducción…",
@@ -422,6 +519,7 @@ const rows = {
     "Démarrage de la lecture…",
     "Wiedergabe wird gestartet…",
     "正在开始播放…",
+    "재생 시작 중…",
   ],
   skipForward: [
     "Avanzar {seconds}s",
@@ -430,6 +528,7 @@ const rows = {
     "Avancer de {seconds}s",
     "{seconds}s vorspulen",
     "快进 {seconds} 秒",
+    "{seconds}초 앞으로",
   ],
   skipBack: [
     "Retroceder {seconds}s",
@@ -438,6 +537,7 @@ const rows = {
     "Reculer de {seconds}s",
     "{seconds}s zurückspulen",
     "快退 {seconds} 秒",
+    "{seconds}초 뒤로",
   ],
   seek: [
     "Posición de reproducción",
@@ -446,9 +546,18 @@ const rows = {
     "Position de lecture",
     "Wiedergabeposition",
     "播放进度",
+    "탐색",
   ],
-  volume: ["Volumen", "Volume", "Громкость", "Volume", "Lautstärke", "音量"],
-  loading: ["Cargando…", "Carregando…", "Загрузка…", "Chargement…", "Wird geladen…", "加载中…"],
+  volume: ["Volumen", "Volume", "Громкость", "Volume", "Lautstärke", "音量", "볼륨"],
+  loading: [
+    "Cargando…",
+    "Carregando…",
+    "Загрузка…",
+    "Chargement…",
+    "Wird geladen…",
+    "加载中…",
+    "불러오는 중…",
+  ],
   reconnect: [
     "Reconectando… ({attempt}/{max})",
     "Reconectando… ({attempt}/{max})",
@@ -456,6 +565,7 @@ const rows = {
     "Reconnexion… ({attempt}/{max})",
     "Verbindung wird wiederhergestellt… ({attempt}/{max})",
     "正在重新连接…（{attempt}/{max}）",
+    "다시 연결하는 중… ({attempt}/{max})",
   ],
   trackNumber: [
     "Pista {number}",
@@ -464,6 +574,7 @@ const rows = {
     "Piste {number}",
     "Spur {number}",
     "轨道 {number}",
+    "트랙 {number}",
   ],
   backToSubtitles: [
     "Volver a subtítulos",
@@ -472,6 +583,7 @@ const rows = {
     "Retour aux sous-titres",
     "Zurück zu Untertiteln",
     "返回字幕",
+    "자막으로 돌아가기",
   ],
   captionTiming: [
     "Tiempo y posición",
@@ -480,6 +592,7 @@ const rows = {
     "Synchronisation et position",
     "Zeit und Position",
     "时间与位置",
+    "타이밍 및 위치",
   ],
   captionTypography: [
     "Tipografía",
@@ -488,6 +601,7 @@ const rows = {
     "Typographie",
     "Typografie",
     "文字样式",
+    "글꼴",
   ],
   captionColors: [
     "Color y efectos",
@@ -496,6 +610,7 @@ const rows = {
     "Couleurs et effets",
     "Farbe und Effekte",
     "颜色与效果",
+    "색상 및 효과",
   ],
   captionDecreaseDelay: [
     "Reducir retraso de subtítulos",
@@ -504,6 +619,7 @@ const rows = {
     "Réduire le décalage des sous-titres",
     "Untertitelverzögerung verringern",
     "减少字幕延迟",
+    "자막 싱크 빠르게",
   ],
   captionIncreaseDelay: [
     "Aumentar retraso de subtítulos",
@@ -512,6 +628,7 @@ const rows = {
     "Augmenter le décalage des sous-titres",
     "Untertitelverzögerung erhöhen",
     "增加字幕延迟",
+    "자막 싱크 느리게",
   ],
   captionFontSans: [
     "Sin serifa",
@@ -520,6 +637,7 @@ const rows = {
     "Sans empattement",
     "Serifenlos",
     "无衬线",
+    "고딕",
   ],
   captionFontSerif: [
     "Con serifa",
@@ -528,6 +646,7 @@ const rows = {
     "Avec empattement",
     "Serifenschrift",
     "衬线",
+    "명조",
   ],
   captionFontMono: [
     "Monoespaciada",
@@ -536,6 +655,7 @@ const rows = {
     "Chasse fixe",
     "Nichtproportional",
     "等宽",
+    "고정폭",
   ],
   captionColorTarget: [
     "Elemento de color",
@@ -544,10 +664,11 @@ const rows = {
     "Élément à colorer",
     "Farbelement",
     "颜色对象",
+    "색상 적용 대상",
   ],
-  captionColorText: ["Texto", "Texto", "Текст", "Texte", "Text", "文字"],
-  captionColorBackground: ["Fondo", "Fundo", "Фон", "Fond", "Hintergrund", "背景"],
-  captionColorEdge: ["Borde", "Borda", "Контур", "Bord", "Rand", "边缘"],
+  captionColorText: ["Texto", "Texto", "Текст", "Texte", "Text", "文字", "글자"],
+  captionColorBackground: ["Fondo", "Fundo", "Фон", "Fond", "Hintergrund", "背景", "배경"],
+  captionColorEdge: ["Borde", "Borda", "Контур", "Bord", "Rand", "边缘", "테두리"],
   localSubtitle: [
     "Local: {label}",
     "Local: {label}",
@@ -555,6 +676,7 @@ const rows = {
     "Local : {label}",
     "Lokal: {label}",
     "本地：{label}",
+    "로컬: {label}",
   ],
   hearingImpaired: [
     "Para personas con discapacidad auditiva",
@@ -563,6 +685,7 @@ const rows = {
     "Pour personnes malentendantes",
     "Für Hörgeschädigte",
     "听力障碍字幕",
+    "청각 장애인용",
   ],
   machineTranslated: [
     "Traducción automática",
@@ -571,6 +694,7 @@ const rows = {
     "Traduction automatique",
     "Maschinell übersetzt",
     "机器翻译",
+    "기계 번역",
   ],
   playerLabel: [
     "Reproductor de vídeo",
@@ -579,6 +703,7 @@ const rows = {
     "Lecteur vidéo",
     "Videoplayer",
     "视频播放器",
+    "동영상 플레이어",
   ],
   playbackControls: [
     "Controles de reproducción",
@@ -587,6 +712,7 @@ const rows = {
     "Commandes de lecture",
     "Wiedergabesteuerung",
     "播放控件",
+    "재생 컨트롤",
   ],
   miniPlayerControls: [
     "Controles del minirreproductor",
@@ -595,6 +721,7 @@ const rows = {
     "Commandes du mini-lecteur",
     "Miniplayer-Steuerung",
     "迷你播放器控件",
+    "미니 플레이어 컨트롤",
   ],
   closeDebugStats: [
     "Cerrar estadísticas de depuración",
@@ -603,14 +730,23 @@ const rows = {
     "Fermer les statistiques de débogage",
     "Debug-Statistiken schließen",
     "关闭调试统计",
+    "디버그 통계 닫기",
   ],
-  debugVersion: ["Versión", "Versão", "Версия", "Version", "Version", "版本"],
-  debugStatus: ["Estado", "Estado", "Состояние", "État", "Status", "状态"],
-  debugSource: ["Fuente", "Fonte", "Источник", "Source", "Quelle", "来源"],
-  debugType: ["Tipo", "Tipo", "Тип", "Type", "Typ", "类型"],
-  debugDuration: ["Duración", "Duração", "Длительность", "Durée", "Dauer", "时长"],
-  debugResolution: ["Resolución", "Resolução", "Разрешение", "Résolution", "Auflösung", "分辨率"],
-  debugCurrent: ["Posición", "Posição", "Позиция", "Position", "Position", "当前位置"],
+  debugVersion: ["Versión", "Versão", "Версия", "Version", "Version", "版本", "버전"],
+  debugStatus: ["Estado", "Estado", "Состояние", "État", "Status", "状态", "상태"],
+  debugSource: ["Fuente", "Fonte", "Источник", "Source", "Quelle", "来源", "소스"],
+  debugType: ["Tipo", "Tipo", "Тип", "Type", "Typ", "类型", "유형"],
+  debugDuration: ["Duración", "Duração", "Длительность", "Durée", "Dauer", "时长", "길이"],
+  debugResolution: [
+    "Resolución",
+    "Resolução",
+    "Разрешение",
+    "Résolution",
+    "Auflösung",
+    "分辨率",
+    "해상도",
+  ],
+  debugCurrent: ["Posición", "Posição", "Позиция", "Position", "Position", "当前位置", "현재"],
   debugBuffered: [
     "En búfer",
     "Em buffer",
@@ -618,10 +754,11 @@ const rows = {
     "En mémoire tampon",
     "Gepuffert",
     "已缓冲",
+    "버퍼",
   ],
-  debugRate: ["Velocidad", "Velocidade", "Скорость", "Vitesse", "Geschwindigkeit", "速度"],
-  debugFrames: ["Fotogramas", "Quadros", "Кадры", "Images", "Frames", "帧"],
-  debugNetwork: ["Red", "Rede", "Сеть", "Réseau", "Netzwerk", "网络"],
+  debugRate: ["Velocidad", "Velocidade", "Скорость", "Vitesse", "Geschwindigkeit", "速度", "속도"],
+  debugFrames: ["Fotogramas", "Quadros", "Кадры", "Images", "Frames", "帧", "프레임"],
+  debugNetwork: ["Red", "Rede", "Сеть", "Réseau", "Netzwerk", "网络", "네트워크"],
   debugReady: [
     "Preparación",
     "Prontidão",
@@ -629,6 +766,7 @@ const rows = {
     "Disponibilité",
     "Bereitschaft",
     "就绪状态",
+    "준비 상태",
   ],
   debugDroppedFrames: [
     "{dropped} perdidos / {total} total",
@@ -637,9 +775,10 @@ const rows = {
     "{dropped} perdues / {total} au total",
     "{dropped} verworfen / {total} gesamt",
     "丢失 {dropped} / 共 {total}",
+    "{dropped}개 드롭 / 총 {total}개",
   ],
-  yes: ["Sí", "Sim", "Да", "Oui", "Ja", "是"],
-  no: ["No", "Não", "Нет", "Non", "Nein", "否"],
+  yes: ["Sí", "Sim", "Да", "Oui", "Ja", "是", "예"],
+  no: ["No", "Não", "Нет", "Non", "Nein", "否", "아니요"],
   autoDetect: [
     "Detección automática",
     "Detecção automática",
@@ -647,6 +786,7 @@ const rows = {
     "Détection automatique",
     "Automatisch erkennen",
     "自动检测",
+    "자동 감지",
   ],
 } satisfies Record<Exclude<keyof typeof englishMessages, Alias | Universal>, Row>;
 
