@@ -122,6 +122,8 @@ type Querier interface {
 	ListFileShares(ctx context.Context, arg ListFileSharesParams) ([]*FileShare, error)
 	ListFileSubtreeIDs(ctx context.Context, arg ListFileSubtreeIDsParams) ([]pgtype.UUID, error)
 	ListFiles(ctx context.Context, arg ListFilesParams) ([]*File, error)
+	// A search over the whole drive needs no walk: user_id already limits the rows.
+	// A folder search walks folders only, never every file below them.
 	ListFilesAdvanced(ctx context.Context, arg ListFilesAdvancedParams) ([]*File, error)
 	ListRecentStorageActivity(ctx context.Context, arg ListRecentStorageActivityParams) ([]*ListRecentStorageActivityRow, error)
 	ListReferencedMessageIDs(ctx context.Context, arg ListReferencedMessageIDsParams) ([]int64, error)
