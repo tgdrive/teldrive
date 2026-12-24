@@ -1898,35 +1898,41 @@ func (q *Queries) RevokeSharesForFileSubtrees(ctx context.Context, arg RevokeSha
 }
 
 const rollupFolderSizes = `-- name: RollupFolderSizes :execrows
-WITH RECURSIVE folder_hierarchy AS (
-  SELECT id, id AS root_id
-  FROM /* TEMPLATE: schema */files
-  WHERE kind = 'folder'
-  UNION ALL
-  SELECT f.id, fh.root_id
+WITH RECURSIVE direct_totals AS (
+  SELECT f.parent_id AS id, SUM(f.size) AS total
   FROM /* TEMPLATE: schema */files f
-  JOIN folder_hierarchy fh ON f.parent_id = fh.id
-),
-folder_totals AS (
-  SELECT fh.root_id AS id, COALESCE(SUM(f.size), 0)::bigint AS total
-  FROM folder_hierarchy fh
-  JOIN /* TEMPLATE: schema */files f ON f.id = fh.id
   WHERE f.kind = 'file'
     AND f.status = 'active'
-  GROUP BY fh.root_id
+    AND f.parent_id IS NOT NULL
+  GROUP BY f.parent_id
+),
+carried AS (
+  SELECT dt.id, dt.total
+  FROM direct_totals dt
+  UNION ALL
+  SELECT f.parent_id, c.total
+  FROM carried c
+  JOIN /* TEMPLATE: schema */files f ON f.id = c.id
+  WHERE f.parent_id IS NOT NULL
+),
+folder_totals AS (
+  SELECT c.id, SUM(c.total)::bigint AS total
+  FROM carried c
+  GROUP BY c.id
 )
 UPDATE /* TEMPLATE: schema */files AS folder
-SET size = COALESCE(desired.total, 0)
+SET size = desired.total
 FROM (
-  SELECT f.id AS id, folder_totals.total AS total
+  SELECT f.id AS id, COALESCE(folder_totals.total, 0)::bigint AS total
   FROM /* TEMPLATE: schema */files AS f
   LEFT JOIN folder_totals ON folder_totals.id = f.id
   WHERE f.kind = 'folder'
 ) AS desired
 WHERE folder.id = desired.id
-  AND (folder.size IS NULL OR folder.size <> desired.total)
+  AND folder.size IS DISTINCT FROM desired.total
 `
 
+// Carry each folder's own total up to its ancestors, so only folders recurse.
 func (q *Queries) RollupFolderSizes(ctx context.Context) (int64, error) {
 	result, err := q.db.Exec(ctx, rollupFolderSizes)
 	if err != nil {

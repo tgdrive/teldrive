@@ -90,4 +90,20 @@ VALUES
 	if affected != 0 {
 		t.Fatalf("second rollup affected %d rows, want 0", affected)
 	}
+
+	// A folder that loses its last file must go back to zero.
+	if _, err := db.Pool.Exec(ctx, "DELETE FROM files WHERE parent_id = $1", folderB); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := queries.RollupFolderSizes(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var sizeA, sizeB int64
+	if err := db.Pool.QueryRow(ctx, `
+SELECT (SELECT size FROM files WHERE id = $1), (SELECT size FROM files WHERE id = $2)`, folderA, folderB).Scan(&sizeA, &sizeB); err != nil {
+		t.Fatal(err)
+	}
+	if sizeA != 100 || sizeB != 0 {
+		t.Fatalf("after emptying B: A = %d, B = %d, want 100 and 0", sizeA, sizeB)
+	}
 }
