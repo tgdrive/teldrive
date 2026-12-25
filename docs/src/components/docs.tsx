@@ -1,7 +1,7 @@
 import { useMemo, type ReactNode } from 'react';
 import { DocsLayout } from 'fumadocs-ui/layouts/docs';
 import { DocsPage, type DocsPageProps } from 'fumadocs-ui/layouts/docs/page';
-import type { Root } from 'fumadocs-core/page-tree';
+import { findNeighbour, type Root } from 'fumadocs-core/page-tree';
 import { deserializePageTree, type SerializedPageTree } from 'fumadocs-core/source/client';
 import { navigate } from 'astro:transitions/client';
 import { RootProvider } from 'fumadocs-ui/provider/astro';
@@ -27,13 +27,17 @@ export function Docs({
     () => (typeof tree === 'object' && '$fumadocs_loader' in tree ? deserializePageTree(tree) : tree),
     [tree],
   );
+  const neighbours = useMemo(
+    () => findNeighbour(resolvedTree, pathname.replace(/\/$/, '') || '/'),
+    [resolvedTree, pathname],
+  );
 
   return (
     <RootProvider
       pathname={pathname}
       params={params}
       navigate={navigate}
-      theme={{ enabled: true, attribute: 'class', defaultTheme: 'system', enableSystem: true }}
+      theme={{ enabled: true, attribute: 'class', defaultTheme: 'dark', enableSystem: false }}
       search={{ SearchDialog }}
     >
       <DocsLayout
@@ -53,7 +57,7 @@ export function Docs({
           defaultOpenLevel: 1,
         }}
       >
-        <DocsPage breadcrumb={{ enabled: true }} {...page}>
+        <DocsPage breadcrumb={{ enabled: true }} footer={{ items: neighbours }} {...page}>
           {children}
         </DocsPage>
       </DocsLayout>

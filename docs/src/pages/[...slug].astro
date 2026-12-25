@@ -5,11 +5,10 @@ import { Docs } from "@/components/docs";
 import { OpenAPIDocs } from "@/components/openapi-docs";
 import { mdxComponents } from "@/components/mdx";
 import "@/styles/global.css";
-import { getPageTree, getSerializedPageTree, source } from "@/lib/source";
+import { getSerializedPageTree, source } from "@/lib/source";
 import { getPageImageUrl } from "@/lib/shared";
 import Layout from "@/components/layout.astro";
 import type { TOCItemType } from "fumadocs-core/toc";
-import { findNeighbour } from "fumadocs-core/page-tree";
 
 export const getStaticPaths = (() => {
   return source.getPages().map((page) => ({
@@ -22,9 +21,7 @@ type Props = InferGetStaticPropsType<typeof getStaticPaths>;
 
 const { page } = Astro.props;
 const image = getPageImageUrl(page).url;
-const tree = getPageTree();
 const serializedTree = await getSerializedPageTree();
-const neighbours = findNeighbour(tree, page.url);
 
 let Content: Awaited<ReturnType<typeof render>>["Content"] | undefined;
 let toc: TOCItemType[] = [];
@@ -55,7 +52,7 @@ if (page.type === "docs") {
       tree={serializedTree}
       pathname={Astro.url.pathname}
       params={Astro.params}
-      page={{ toc, footer: { items: neighbours } }}
+      page={{ toc }}
       client:load
     >
       <h1 class="font-semibold text-3xl tracking-tight">{page.data.title}</h1>
@@ -75,7 +72,7 @@ if (page.type === "docs") {
       params={Astro.params}
       title={page.data.title}
       description={page.data.description}
-      page={{ toc, footer: { items: neighbours } }}
+      page={{ toc }}
       props={page.data.getOpenAPIPageProps()}
       client:load
     />
