@@ -1,4 +1,4 @@
-import type { ComponentProps } from 'react';
+import { Suspense, type ComponentProps } from 'react';
 import type { SerializedPageTree } from 'fumadocs-core/source/client';
 import type { AstroProviderProps } from 'fumadocs-core/framework/astro';
 import type { DocsPageProps } from 'fumadocs-ui/layouts/docs/page';
@@ -36,7 +36,15 @@ export function OpenAPIDocs({
         </p>
       )}
       <div className="prose flex-1 max-w-none">
-        <OpenAPIPage {...props} />
+        <Suspense
+          fallback={
+            <div className="py-8 text-sm text-fd-muted-foreground">
+              Loading API reference…
+            </div>
+          }
+        >
+          <OpenAPIPage {...props} />
+        </Suspense>
       </div>
     </Docs>
   );

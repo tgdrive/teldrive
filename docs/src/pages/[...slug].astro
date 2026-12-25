@@ -74,7 +74,7 @@ if (page.type === "docs") {
       description={page.data.description}
       page={{ toc }}
       props={page.data.getOpenAPIPageProps()}
-      client:load
+      client:only="react"
     />
   )}
 </Layout>
