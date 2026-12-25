@@ -8,6 +8,7 @@ type OperationName = string
 const (
 	AbortPublicShareUploadOperation            OperationName = "AbortPublicShareUpload"
 	AbortUploadOperation                       OperationName = "AbortUpload"
+	ApplySystemUpdateOperation                 OperationName = "ApplySystemUpdate"
 	AuthorizePublicShareDownloadOperation      OperationName = "AuthorizePublicShareDownload"
 	BookmarkFilesOperation                     OperationName = "BookmarkFiles"
 	BulkMoveFilesOperation                     OperationName = "BulkMoveFiles"
@@ -56,6 +57,7 @@ const (
 	GetProfilePhotoOperation                   OperationName = "GetProfilePhoto"
 	GetPublicShareOperation                    OperationName = "GetPublicShare"
 	GetStorageStatsOperation                   OperationName = "GetStorageStats"
+	GetSystemUpdateOperation                   OperationName = "GetSystemUpdate"
 	GetUploadOperation                         OperationName = "GetUpload"
 	GetUploadStatisticsOperation               OperationName = "GetUploadStatistics"
 	GetUserPreferencesOperation                OperationName = "GetUserPreferences"

@@ -41,6 +41,7 @@ func findAuthorization(h http.Header, prefix string) (string, bool) {
 // operationRolesBearerAuth is a private map storing roles per operation.
 var operationRolesBearerAuth = map[string][]string{
 	AbortUploadOperation:               []string{},
+	ApplySystemUpdateOperation:         []string{},
 	BookmarkFilesOperation:             []string{},
 	BulkMoveFilesOperation:             []string{},
 	BulkTrashFilesOperation:            []string{},
@@ -77,6 +78,7 @@ var operationRolesBearerAuth = map[string][]string{
 	GetPeriodicJobCatalogOperation:     []string{},
 	GetProfilePhotoOperation:           []string{},
 	GetStorageStatsOperation:           []string{},
+	GetSystemUpdateOperation:           []string{},
 	GetUploadOperation:                 []string{},
 	GetUploadStatisticsOperation:       []string{},
 	GetUserPreferencesOperation:        []string{},
@@ -156,6 +158,7 @@ func GetRolesForBearerAuth(operation string) []string {
 // operationRolesCookieAuth is a private map storing roles per operation.
 var operationRolesCookieAuth = map[string][]string{
 	AbortUploadOperation:               []string{},
+	ApplySystemUpdateOperation:         []string{},
 	BookmarkFilesOperation:             []string{},
 	BulkMoveFilesOperation:             []string{},
 	BulkTrashFilesOperation:            []string{},
@@ -192,6 +195,7 @@ var operationRolesCookieAuth = map[string][]string{
 	GetPeriodicJobCatalogOperation:     []string{},
 	GetProfilePhotoOperation:           []string{},
 	GetStorageStatsOperation:           []string{},
+	GetSystemUpdateOperation:           []string{},
 	GetUploadOperation:                 []string{},
 	GetUploadStatisticsOperation:       []string{},
 	GetUserPreferencesOperation:        []string{},
@@ -297,6 +301,7 @@ func GetRolesForEventTicketAuth(operation string) []string {
 // operationRolesExternalApiKeyAuth is a private map storing roles per operation.
 var operationRolesExternalApiKeyAuth = map[string][]string{
 	AbortUploadOperation:               []string{},
+	ApplySystemUpdateOperation:         []string{},
 	BookmarkFilesOperation:             []string{},
 	BulkMoveFilesOperation:             []string{},
 	BulkTrashFilesOperation:            []string{},
@@ -330,6 +335,7 @@ var operationRolesExternalApiKeyAuth = map[string][]string{
 	GetPeriodicJobCatalogOperation:     []string{},
 	GetProfilePhotoOperation:           []string{},
 	GetStorageStatsOperation:           []string{},
+	GetSystemUpdateOperation:           []string{},
 	GetUploadOperation:                 []string{},
 	GetUploadStatisticsOperation:       []string{},
 	GetUserPreferencesOperation:        []string{},

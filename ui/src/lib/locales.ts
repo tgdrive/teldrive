@@ -46,6 +46,35 @@ export const STRINGS: Record<AppLocale, Record<string, string>> = {
     "nav.tasks": "Tasks",
     "nav.trash": "Trash",
     "app.tagline": "Cloud drive",
+    "update.chip": "New update",
+    "update.availableAria": "Update available: {version}",
+    "update.modalTitle": "Update available",
+    "update.versionTransition": "Release {latest} is ready (currently {current}).",
+    "update.selfUpdateHint":
+      "TelDrive will download the verified release archive, replace the binary on disk, and restart automatically.",
+    "update.installAction": "Update now",
+    "update.installing": "Updating...",
+    "update.restartingShort": "Restarting...",
+    "update.restarting": "Restarting TelDrive and waiting for the server to come back online...",
+    "update.restartTimeout":
+      "TelDrive is still restarting. Reload the page once the server is back online.",
+    "update.reloadAction": "Reload page",
+    "update.close": "Close",
+    "update.viewReleaseNotes": "Release notes",
+    "update.releaseNotesTitle": "What's new",
+    "update.completed": "Updated TelDrive to {version}.",
+    "update.completedManualRestart": "Updated TelDrive to {version}. Restart the service to apply.",
+    "update.alreadyUpToDate": "TelDrive is already up to date ({version}).",
+    "update.failed": "Update failed",
+    "update.blockedContainer":
+      "Running inside a container. Pull the new container image and recreate the container to update.",
+    "update.blockedNix":
+      "Running from an immutable Nix store. Update your Nix package or flake to upgrade.",
+    "update.blockedNotWritable":
+      "The TelDrive binary directory is not writable by this user. Run `teldrive update` with write permissions or update manually.",
+    "update.blockedUnsupportedPlatform":
+      "No prebuilt release binary is available for this platform.",
+    "update.blockedGeneric": "Automatic in-place update is unavailable in this environment.",
     "title.app": "Teldrive",
     "title.recent": "Recent",
     "title.bookmarks": "Bookmarks",
@@ -1107,6 +1136,38 @@ export const STRINGS: Record<AppLocale, Record<string, string>> = {
     "nav.tasks": "Tareas",
     "nav.trash": "Papelera",
     "app.tagline": "Unidad en la nube",
+    "update.chip": "Nueva actualización",
+    "update.availableAria": "Actualización disponible: {version}",
+    "update.modalTitle": "Actualización disponible",
+    "update.versionTransition": "La versión {latest} está lista (actualmente {current}).",
+    "update.selfUpdateHint":
+      "TelDrive descargará el paquete verificado, reemplazará el binario en disco y se reiniciará automáticamente.",
+    "update.installAction": "Actualizar ahora",
+    "update.installing": "Actualizando...",
+    "update.restartingShort": "Reiniciando...",
+    "update.restarting":
+      "Reiniciando TelDrive y esperando a que el servidor vuelva a estar en línea...",
+    "update.restartTimeout":
+      "TelDrive sigue reiniciándose. Recarga la página cuando el servidor vuelva a estar disponible.",
+    "update.reloadAction": "Recargar página",
+    "update.close": "Cerrar",
+    "update.viewReleaseNotes": "Notas de la versión",
+    "update.releaseNotesTitle": "Novedades",
+    "update.completed": "TelDrive se actualizó a {version}.",
+    "update.completedManualRestart":
+      "TelDrive se actualizó a {version}. Reinicia el servicio para aplicar los cambios.",
+    "update.alreadyUpToDate": "TelDrive ya está actualizado ({version}).",
+    "update.failed": "Error al actualizar",
+    "update.blockedContainer":
+      "Se ejecuta en un contenedor. Descarga la nueva imagen y vuelve a crear el contenedor para actualizar.",
+    "update.blockedNix":
+      "Se ejecuta desde un almacén Nix inmutable. Actualiza tu paquete o flake de Nix.",
+    "update.blockedNotWritable":
+      "El directorio del binario de TelDrive no tiene permisos de escritura. Ejecuta `teldrive update` con permisos o actualiza manualmente.",
+    "update.blockedUnsupportedPlatform":
+      "No hay un binario precompilado disponible para esta plataforma.",
+    "update.blockedGeneric":
+      "La actualización automática en el lugar no está disponible en este entorno.",
     "title.app": "Teldrive",
     "title.recent": "Recientes",
     "title.bookmarks": "Guardados",
@@ -2171,6 +2232,37 @@ export const STRINGS: Record<AppLocale, Record<string, string>> = {
     "nav.tasks": "Tarefas",
     "nav.trash": "Lixeira",
     "app.tagline": "Disco em nuvem",
+    "update.chip": "Nova atualização",
+    "update.availableAria": "Atualização disponível: {version}",
+    "update.modalTitle": "Atualização disponível",
+    "update.versionTransition": "A versão {latest} está pronta (atualmente {current}).",
+    "update.selfUpdateHint":
+      "O TelDrive baixará o pacote verificado, substituirá o binário no disco e reiniciará automaticamente.",
+    "update.installAction": "Atualizar agora",
+    "update.installing": "Atualizando...",
+    "update.restartingShort": "Reiniciando...",
+    "update.restarting": "Reiniciando o TelDrive e aguardando o servidor voltar a ficar online...",
+    "update.restartTimeout":
+      "O TelDrive ainda está reiniciando. Recarregue a página quando o servidor voltar.",
+    "update.reloadAction": "Recarregar página",
+    "update.close": "Fechar",
+    "update.viewReleaseNotes": "Notas da versão",
+    "update.releaseNotesTitle": "Novidades",
+    "update.completed": "TelDrive atualizado para {version}.",
+    "update.completedManualRestart":
+      "TelDrive atualizado para {version}. Reinicie o serviço para aplicar.",
+    "update.alreadyUpToDate": "O TelDrive já está atualizado ({version}).",
+    "update.failed": "Falha na atualização",
+    "update.blockedContainer":
+      "Executando em um contêiner. Baixe a nova imagem e recrie o contêiner para atualizar.",
+    "update.blockedNix":
+      "Executando a partir de um Nix store imutável. Atualize seu pacote ou flake Nix.",
+    "update.blockedNotWritable":
+      "O diretório do binário do TelDrive não tem permissão de escrita. Execute `teldrive update` com permissões ou atualize manualmente.",
+    "update.blockedUnsupportedPlatform":
+      "Não há binário pré-compilado disponível para esta plataforma.",
+    "update.blockedGeneric":
+      "A atualização automática no local não está disponível neste ambiente.",
     "title.app": "Teldrive",
     "title.recent": "Recentes",
     "title.bookmarks": "Favoritos",
@@ -3231,6 +3323,34 @@ export const STRINGS: Record<AppLocale, Record<string, string>> = {
     "nav.tasks": "Задачи",
     "nav.trash": "Корзина",
     "app.tagline": "Облачный диск",
+    "update.chip": "Обновление",
+    "update.availableAria": "Доступно обновление: {version}",
+    "update.modalTitle": "Доступно обновление",
+    "update.versionTransition": "Версия {latest} готова к установке (текущая {current}).",
+    "update.selfUpdateHint":
+      "TelDrive загрузит проверенный релиз, заменит исполняемый файл на диске и автоматически перезапустится.",
+    "update.installAction": "Обновить сейчас",
+    "update.installing": "Обновление...",
+    "update.restartingShort": "Перезапуск...",
+    "update.restarting": "Перезапуск TelDrive и ожидание восстановления работы сервера...",
+    "update.restartTimeout":
+      "TelDrive все еще перезапускается. Обновите страницу, когда сервер снова станет доступен.",
+    "update.reloadAction": "Обновить страницу",
+    "update.close": "Закрыть",
+    "update.viewReleaseNotes": "Список изменений",
+    "update.releaseNotesTitle": "Что нового",
+    "update.completed": "TelDrive обновлен до {version}.",
+    "update.completedManualRestart":
+      "TelDrive обновлен до {version}. Перезапустите службу для применения.",
+    "update.alreadyUpToDate": "Установлена последняя версия TelDrive ({version}).",
+    "update.failed": "Ошибка обновления",
+    "update.blockedContainer":
+      "Запущено в контейнере. Загрузите новый образ контейнера и пересоздайте его для обновления.",
+    "update.blockedNix": "Запущено из неизменяемого хранилища Nix. Обновите пакет или flake в Nix.",
+    "update.blockedNotWritable":
+      "Каталог исполняемого файла TelDrive недоступен для записи. Запустите `teldrive update` с нужными правами или обновите вручную.",
+    "update.blockedUnsupportedPlatform": "Для этой платформы нет готовой сборки.",
+    "update.blockedGeneric": "Автоматическое обновление на месте недоступно в этой среде.",
     "title.app": "Teldrive",
     "title.recent": "Недавние",
     "title.bookmarks": "Закладки",
@@ -4290,6 +4410,37 @@ export const STRINGS: Record<AppLocale, Record<string, string>> = {
     "nav.tasks": "Tâches",
     "nav.trash": "Corbeille",
     "app.tagline": "Disque cloud",
+    "update.chip": "Mise à jour",
+    "update.availableAria": "Mise à jour disponible : {version}",
+    "update.modalTitle": "Mise à jour disponible",
+    "update.versionTransition": "La version {latest} est prête (actuellement {current}).",
+    "update.selfUpdateHint":
+      "TelDrive téléchargera l'archive vérifiée, remplacera le binaire sur le disque et redémarrera automatiquement.",
+    "update.installAction": "Mettre à jour",
+    "update.installing": "Mise à jour...",
+    "update.restartingShort": "Redémarrage...",
+    "update.restarting": "Redémarrage de TelDrive et attente du retour en ligne du serveur...",
+    "update.restartTimeout":
+      "TelDrive est toujours en cours de redémarrage. Rechargez la page une fois le serveur en ligne.",
+    "update.reloadAction": "Recharger la page",
+    "update.close": "Fermer",
+    "update.viewReleaseNotes": "Notes de version",
+    "update.releaseNotesTitle": "Nouveautés",
+    "update.completed": "TelDrive a été mis à jour vers {version}.",
+    "update.completedManualRestart":
+      "TelDrive a été mis à jour vers {version}. Redémarrez le service pour appliquer.",
+    "update.alreadyUpToDate": "TelDrive est déjà à jour ({version}).",
+    "update.failed": "Échec de la mise à jour",
+    "update.blockedContainer":
+      "Exécuté dans un conteneur. Téléchargez la nouvelle image et recréez le conteneur pour mettre à jour.",
+    "update.blockedNix":
+      "Exécuté depuis un store Nix immuable. Mettez à jour votre paquet ou flake Nix.",
+    "update.blockedNotWritable":
+      "Le répertoire du binaire TelDrive n'est pas accessible en écriture. Exécutez `teldrive update` avec les permissions nécessaires ou mettez à jour manuellement.",
+    "update.blockedUnsupportedPlatform":
+      "Aucun binaire précompilé n'est disponible pour cette plateforme.",
+    "update.blockedGeneric":
+      "La mise à jour automatique sur place n'est pas disponible dans cet environnement.",
     "title.app": "Teldrive",
     "title.recent": "Récents",
     "title.bookmarks": "Favoris",
@@ -5363,6 +5514,37 @@ export const STRINGS: Record<AppLocale, Record<string, string>> = {
     "nav.tasks": "Aufgaben",
     "nav.trash": "Papierkorb",
     "app.tagline": "Cloud-Speicher",
+    "update.chip": "Neues Update",
+    "update.availableAria": "Update verfügbar: {version}",
+    "update.modalTitle": "Update verfügbar",
+    "update.versionTransition": "Version {latest} ist bereit (aktuell {current}).",
+    "update.selfUpdateHint":
+      "TelDrive lädt das verifizierte Release-Archiv herunter, ersetzt die Binärdatei und startet automatisch neu.",
+    "update.installAction": "Jetzt aktualisieren",
+    "update.installing": "Wird aktualisiert...",
+    "update.restartingShort": "Wird neu gestartet...",
+    "update.restarting": "TelDrive wird neu gestartet und wartet auf den Server...",
+    "update.restartTimeout":
+      "TelDrive startet noch neu. Lade die Seite neu, sobald der Server wieder erreichbar ist.",
+    "update.reloadAction": "Seite neu laden",
+    "update.close": "Schließen",
+    "update.viewReleaseNotes": "Versionshinweise",
+    "update.releaseNotesTitle": "Neuerungen",
+    "update.completed": "TelDrive wurde auf {version} aktualisiert.",
+    "update.completedManualRestart":
+      "TelDrive wurde auf {version} aktualisiert. Starte den Dienst neu, um das Update zu übernehmen.",
+    "update.alreadyUpToDate": "TelDrive ist bereits aktuell ({version}).",
+    "update.failed": "Update fehlgeschlagen",
+    "update.blockedContainer":
+      "Läuft in einem Container. Lade das neue Container-Image und erstelle den Container neu.",
+    "update.blockedNix":
+      "Läuft aus einem unveränderlichen Nix-Store. Aktualisiere dein Nix-Paket oder Flake.",
+    "update.blockedNotWritable":
+      "Das Verzeichnis der TelDrive-Binärdatei ist nicht beschreibbar. Führe `teldrive update` mit Schreibrechten aus oder aktualisiere manuell.",
+    "update.blockedUnsupportedPlatform":
+      "Für diese Plattform ist keine vorgefertigte Release-Binärdatei verfügbar.",
+    "update.blockedGeneric":
+      "Automatisches In-Place-Update ist in dieser Umgebung nicht verfügbar.",
     "title.app": "Teldrive",
     "title.recent": "Zuletzt verwendet",
     "title.bookmarks": "Lesezeichen",
@@ -6429,6 +6611,30 @@ export const STRINGS: Record<AppLocale, Record<string, string>> = {
     "nav.tasks": "任务",
     "nav.trash": "回收站",
     "app.tagline": "云盘",
+    "update.chip": "有新版本",
+    "update.availableAria": "可用更新：{version}",
+    "update.modalTitle": "发现新版本",
+    "update.versionTransition": "版本 {latest} 已就绪（当前 {current}）。",
+    "update.selfUpdateHint": "TelDrive 将下载经过校验的发布包，替换磁盘上的二进制文件并自动重启。",
+    "update.installAction": "立即更新",
+    "update.installing": "正在更新...",
+    "update.restartingShort": "正在重启...",
+    "update.restarting": "正在重启 TelDrive 并等待服务恢复...",
+    "update.restartTimeout": "TelDrive 仍在重启中。服务恢复后请重新加载页面。",
+    "update.reloadAction": "重新加载",
+    "update.close": "关闭",
+    "update.viewReleaseNotes": "更新日志",
+    "update.releaseNotesTitle": "更新内容",
+    "update.completed": "已将 TelDrive 更新至 {version}。",
+    "update.completedManualRestart": "已将 TelDrive 更新至 {version}。请重启服务以生效。",
+    "update.alreadyUpToDate": "TelDrive 已是最新版本（{version}）。",
+    "update.failed": "更新失败",
+    "update.blockedContainer": "当前运行在容器中。请拉取新镜像并重建容器以完成更新。",
+    "update.blockedNix": "当前运行在只读 Nix store 中。请通过 Nix 包或 flake 升级。",
+    "update.blockedNotWritable":
+      "当前用户对 TelDrive 二进制目录没有写入权限。请使用具备写权限的账户运行 `teldrive update` 或手动更新。",
+    "update.blockedUnsupportedPlatform": "当前平台没有预编译的发布二进制文件。",
+    "update.blockedGeneric": "当前环境不支持自动原地更新。",
     "title.app": "Teldrive",
     "title.recent": "最近",
     "title.bookmarks": "收藏",
@@ -7469,6 +7675,35 @@ export const STRINGS: Record<AppLocale, Record<string, string>> = {
     "nav.tasks": "작업",
     "nav.trash": "휴지통",
     "app.tagline": "클라우드 드라이브",
+    "update.chip": "새 업데이트",
+    "update.availableAria": "업데이트 가능: {version}",
+    "update.modalTitle": "업데이트 가능",
+    "update.versionTransition": "{latest} 릴리스가 준비되었습니다 (현재 {current}).",
+    "update.selfUpdateHint":
+      "TelDrive가 검증된 릴리스 아카이브를 다운로드하고 바이너리를 교체한 뒤 자동으로 재시작합니다.",
+    "update.installAction": "지금 업데이트",
+    "update.installing": "업데이트 중...",
+    "update.restartingShort": "재시작 중...",
+    "update.restarting": "TelDrive를 재시작하고 서버가 다시 온라인이 되기를 기다리는 중...",
+    "update.restartTimeout":
+      "TelDrive가 아직 재시작 중입니다. 서버가 복구되면 페이지를 새로고침하세요.",
+    "update.reloadAction": "페이지 새로고침",
+    "update.close": "닫기",
+    "update.viewReleaseNotes": "릴리스 노트",
+    "update.releaseNotesTitle": "새로운 기능",
+    "update.completed": "TelDrive가 {version}(으)로 업데이트되었습니다.",
+    "update.completedManualRestart":
+      "TelDrive가 {version}(으)로 업데이트되었습니다. 서비스를 재시작하여 적용하세요.",
+    "update.alreadyUpToDate": "TelDrive가 이미 최신 버전입니다 ({version}).",
+    "update.failed": "업데이트 실패",
+    "update.blockedContainer":
+      "컨테이너 내부에서 실행 중입니다. 새 컨테이너 이미지를 받아 컨테이너를 다시 생성하여 업데이트하세요.",
+    "update.blockedNix":
+      "읽기 전용 Nix 스토어에서 실행 중입니다. Nix 패키지 또는 flake를 업데이트하세요.",
+    "update.blockedNotWritable":
+      "TelDrive 바이너리 디렉터리에 쓰기 권한이 없습니다. 권한이 있는 상태에서 `teldrive update`를 실행하거나 수동으로 업데이트하세요.",
+    "update.blockedUnsupportedPlatform": "이 플랫폼용 사전 빌드 바이너리가 없습니다.",
+    "update.blockedGeneric": "이 환경에서는 자동 제자리 업데이트를 사용할 수 없습니다.",
     "title.app": "Teldrive",
     "title.recent": "최근 항목",
     "title.bookmarks": "북마크",

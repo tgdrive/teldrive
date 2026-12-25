@@ -5663,6 +5663,70 @@ func decodeGetPublicShareParams(args [1]string, argsEscaped bool, r *http.Reques
 	return params, nil
 }
 
+// GetSystemUpdateParams is parameters of getSystemUpdate operation.
+type GetSystemUpdateParams struct {
+	Refresh OptBool `json:",omitempty,omitzero"`
+}
+
+func unpackGetSystemUpdateParams(packed middleware.Parameters) (params GetSystemUpdateParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "refresh",
+			In:   "query",
+		}
+		if v, ok := packed[key]; ok {
+			params.Refresh = v.(OptBool)
+		}
+	}
+	return params
+}
+
+func decodeGetSystemUpdateParams(args [0]string, argsEscaped bool, r *http.Request) (params GetSystemUpdateParams, _ error) {
+	q := uri.NewQueryDecoder(r.URL.Query())
+	// Decode query: refresh.
+	if err := func() error {
+		cfg := uri.QueryParameterDecodingConfig{
+			Name:    "refresh",
+			Style:   uri.QueryStyleForm,
+			Explode: false,
+		}
+
+		if err := q.HasParam(cfg); err == nil {
+			if err := q.DecodeParam(cfg, func(d uri.Decoder) error {
+				var paramsDotRefreshVal bool
+				if err := func() error {
+					val, err := d.DecodeValue()
+					if err != nil {
+						return err
+					}
+
+					c, err := conv.ToBool(val)
+					if err != nil {
+						return err
+					}
+
+					paramsDotRefreshVal = c
+					return nil
+				}(); err != nil {
+					return err
+				}
+				params.Refresh.SetTo(paramsDotRefreshVal)
+				return nil
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "refresh",
+			In:   "query",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
 // GetUploadParams is parameters of getUpload operation.
 type GetUploadParams struct {
 	UploadId UUID

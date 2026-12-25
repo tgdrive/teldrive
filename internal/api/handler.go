@@ -16,6 +16,7 @@ import (
 	"github.com/tgdrive/teldrive/v2/internal/shares"
 	"github.com/tgdrive/teldrive/v2/internal/telegramstore"
 	"github.com/tgdrive/teldrive/v2/internal/transfer"
+	"github.com/tgdrive/teldrive/v2/internal/updater"
 	"github.com/tgdrive/teldrive/v2/internal/uploads"
 )
 
@@ -29,6 +30,8 @@ type Handler struct {
 	Images                     *images.Service
 	Events                     *events.Service
 	Health                     *health.Service
+	Updater                    *updater.Service
+	RequestRestart             func()
 	Jobs                       *jobs.Runtime
 	Auth                       *authn.Service
 	Bots                       *bots.Service

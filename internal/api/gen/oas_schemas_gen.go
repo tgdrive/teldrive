@@ -405,6 +405,30 @@ func (s *AppearancePreferencesUpdate) SetEmbeddedTracksOnShares(val OptBool) {
 	s.EmbeddedTracksOnShares = val
 }
 
+type ApplySystemUpdateBadGateway ErrorEnvelope
+
+func (*ApplySystemUpdateBadGateway) applySystemUpdateRes() {}
+
+type ApplySystemUpdateBadRequest ErrorEnvelope
+
+func (*ApplySystemUpdateBadRequest) applySystemUpdateRes() {}
+
+type ApplySystemUpdateConflict ErrorEnvelope
+
+func (*ApplySystemUpdateConflict) applySystemUpdateRes() {}
+
+type ApplySystemUpdateForbidden ErrorEnvelope
+
+func (*ApplySystemUpdateForbidden) applySystemUpdateRes() {}
+
+type ApplySystemUpdateServiceUnavailable ErrorEnvelope
+
+func (*ApplySystemUpdateServiceUnavailable) applySystemUpdateRes() {}
+
+type ApplySystemUpdateUnauthorized ErrorEnvelope
+
+func (*ApplySystemUpdateUnauthorized) applySystemUpdateRes() {}
+
 type AuthorizePublicShareDownloadGone ErrorEnvelope
 
 func (*AuthorizePublicShareDownloadGone) authorizePublicShareDownloadRes() {}
@@ -5697,6 +5721,22 @@ type GetPublicShareUnauthorized ErrorEnvelope
 
 func (*GetPublicShareUnauthorized) getPublicShareRes() {}
 
+type GetSystemUpdateBadGateway ErrorEnvelope
+
+func (*GetSystemUpdateBadGateway) getSystemUpdateRes() {}
+
+type GetSystemUpdateForbidden ErrorEnvelope
+
+func (*GetSystemUpdateForbidden) getSystemUpdateRes() {}
+
+type GetSystemUpdateServiceUnavailable ErrorEnvelope
+
+func (*GetSystemUpdateServiceUnavailable) getSystemUpdateRes() {}
+
+type GetSystemUpdateUnauthorized ErrorEnvelope
+
+func (*GetSystemUpdateUnauthorized) getSystemUpdateRes() {}
+
 type GetUploadGone ErrorEnvelope
 
 func (*GetUploadGone) getUploadRes() {}
@@ -9157,6 +9197,52 @@ func (o OptNameConflictPolicy) Or(d NameConflictPolicy) NameConflictPolicy {
 	return d
 }
 
+// NewOptSelfUpdateBlockReason returns new OptSelfUpdateBlockReason with value set to v.
+func NewOptSelfUpdateBlockReason(v SelfUpdateBlockReason) OptSelfUpdateBlockReason {
+	return OptSelfUpdateBlockReason{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptSelfUpdateBlockReason is optional SelfUpdateBlockReason.
+type OptSelfUpdateBlockReason struct {
+	Value SelfUpdateBlockReason
+	Set   bool
+}
+
+// IsSet returns true if OptSelfUpdateBlockReason was set.
+func (o OptSelfUpdateBlockReason) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptSelfUpdateBlockReason) Reset() {
+	var v SelfUpdateBlockReason
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptSelfUpdateBlockReason) SetTo(v SelfUpdateBlockReason) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptSelfUpdateBlockReason) Get() (v SelfUpdateBlockReason, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptSelfUpdateBlockReason) Or(d SelfUpdateBlockReason) SelfUpdateBlockReason {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptShareCreateRequestPermission returns new OptShareCreateRequestPermission with value set to v.
 func NewOptShareCreateRequestPermission(v ShareCreateRequestPermission) OptShareCreateRequestPermission {
 	return OptShareCreateRequestPermission{
@@ -9335,6 +9421,52 @@ func (o OptString) Get() (v string, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o OptString) Or(d string) string {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptSystemUpdateRequest returns new OptSystemUpdateRequest with value set to v.
+func NewOptSystemUpdateRequest(v SystemUpdateRequest) OptSystemUpdateRequest {
+	return OptSystemUpdateRequest{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptSystemUpdateRequest is optional SystemUpdateRequest.
+type OptSystemUpdateRequest struct {
+	Value SystemUpdateRequest
+	Set   bool
+}
+
+// IsSet returns true if OptSystemUpdateRequest was set.
+func (o OptSystemUpdateRequest) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptSystemUpdateRequest) Reset() {
+	var v SystemUpdateRequest
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptSystemUpdateRequest) SetTo(v SystemUpdateRequest) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptSystemUpdateRequest) Get() (v SystemUpdateRequest, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptSystemUpdateRequest) Or(d SystemUpdateRequest) SystemUpdateRequest {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -10753,6 +10885,69 @@ type SelectChannelUnauthorized ErrorEnvelope
 
 func (*SelectChannelUnauthorized) selectChannelRes() {}
 
+// Ref: #/components/schemas/SelfUpdateBlockReason
+type SelfUpdateBlockReason string
+
+const (
+	SelfUpdateBlockReasonContainer           SelfUpdateBlockReason = "container"
+	SelfUpdateBlockReasonNix                 SelfUpdateBlockReason = "nix"
+	SelfUpdateBlockReasonNotWritable         SelfUpdateBlockReason = "not_writable"
+	SelfUpdateBlockReasonUnsupportedPlatform SelfUpdateBlockReason = "unsupported_platform"
+	SelfUpdateBlockReasonDevBuild            SelfUpdateBlockReason = "dev_build"
+)
+
+// AllValues returns all SelfUpdateBlockReason values.
+func (SelfUpdateBlockReason) AllValues() []SelfUpdateBlockReason {
+	return []SelfUpdateBlockReason{
+		SelfUpdateBlockReasonContainer,
+		SelfUpdateBlockReasonNix,
+		SelfUpdateBlockReasonNotWritable,
+		SelfUpdateBlockReasonUnsupportedPlatform,
+		SelfUpdateBlockReasonDevBuild,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s SelfUpdateBlockReason) MarshalText() ([]byte, error) {
+	switch s {
+	case SelfUpdateBlockReasonContainer:
+		return []byte(s), nil
+	case SelfUpdateBlockReasonNix:
+		return []byte(s), nil
+	case SelfUpdateBlockReasonNotWritable:
+		return []byte(s), nil
+	case SelfUpdateBlockReasonUnsupportedPlatform:
+		return []byte(s), nil
+	case SelfUpdateBlockReasonDevBuild:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *SelfUpdateBlockReason) UnmarshalText(data []byte) error {
+	switch SelfUpdateBlockReason(data) {
+	case SelfUpdateBlockReasonContainer:
+		*s = SelfUpdateBlockReasonContainer
+		return nil
+	case SelfUpdateBlockReasonNix:
+		*s = SelfUpdateBlockReasonNix
+		return nil
+	case SelfUpdateBlockReasonNotWritable:
+		*s = SelfUpdateBlockReasonNotWritable
+		return nil
+	case SelfUpdateBlockReasonUnsupportedPlatform:
+		*s = SelfUpdateBlockReasonUnsupportedPlatform
+		return nil
+	case SelfUpdateBlockReasonDevBuild:
+		*s = SelfUpdateBlockReasonDevBuild
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
 // Ref: #/components/schemas/SessionSummary
 type SessionSummary struct {
 	ID         UUID        `json:"id"`
@@ -11809,6 +12004,240 @@ func (*SyncChannelsUnauthorized) syncChannelsRes() {}
 type SyncChannelsUnprocessableEntity ErrorEnvelope
 
 func (*SyncChannelsUnprocessableEntity) syncChannelsRes() {}
+
+// Ref: #/components/schemas/SystemUpdateRequest
+type SystemUpdateRequest struct {
+	// Optional target release tag (for example, v2.1.0). Defaults to the latest GitHub release.
+	Version OptString `json:"version"`
+}
+
+// GetVersion returns the value of Version.
+func (s *SystemUpdateRequest) GetVersion() OptString {
+	return s.Version
+}
+
+// SetVersion sets the value of Version.
+func (s *SystemUpdateRequest) SetVersion(val OptString) {
+	s.Version = val
+}
+
+// Ref: #/components/schemas/SystemUpdateResult
+type SystemUpdateResult struct {
+	Status          SystemUpdateResultStatus `json:"status"`
+	PreviousVersion string                   `json:"previousVersion"`
+	TargetVersion   string                   `json:"targetVersion"`
+	Restarting      bool                     `json:"restarting"`
+	ReleaseUrl      OptString                `json:"releaseUrl"`
+}
+
+// GetStatus returns the value of Status.
+func (s *SystemUpdateResult) GetStatus() SystemUpdateResultStatus {
+	return s.Status
+}
+
+// GetPreviousVersion returns the value of PreviousVersion.
+func (s *SystemUpdateResult) GetPreviousVersion() string {
+	return s.PreviousVersion
+}
+
+// GetTargetVersion returns the value of TargetVersion.
+func (s *SystemUpdateResult) GetTargetVersion() string {
+	return s.TargetVersion
+}
+
+// GetRestarting returns the value of Restarting.
+func (s *SystemUpdateResult) GetRestarting() bool {
+	return s.Restarting
+}
+
+// GetReleaseUrl returns the value of ReleaseUrl.
+func (s *SystemUpdateResult) GetReleaseUrl() OptString {
+	return s.ReleaseUrl
+}
+
+// SetStatus sets the value of Status.
+func (s *SystemUpdateResult) SetStatus(val SystemUpdateResultStatus) {
+	s.Status = val
+}
+
+// SetPreviousVersion sets the value of PreviousVersion.
+func (s *SystemUpdateResult) SetPreviousVersion(val string) {
+	s.PreviousVersion = val
+}
+
+// SetTargetVersion sets the value of TargetVersion.
+func (s *SystemUpdateResult) SetTargetVersion(val string) {
+	s.TargetVersion = val
+}
+
+// SetRestarting sets the value of Restarting.
+func (s *SystemUpdateResult) SetRestarting(val bool) {
+	s.Restarting = val
+}
+
+// SetReleaseUrl sets the value of ReleaseUrl.
+func (s *SystemUpdateResult) SetReleaseUrl(val OptString) {
+	s.ReleaseUrl = val
+}
+
+func (*SystemUpdateResult) applySystemUpdateRes() {}
+
+type SystemUpdateResultStatus string
+
+const (
+	SystemUpdateResultStatusUpdated  SystemUpdateResultStatus = "updated"
+	SystemUpdateResultStatusUpToDate SystemUpdateResultStatus = "up_to_date"
+)
+
+// AllValues returns all SystemUpdateResultStatus values.
+func (SystemUpdateResultStatus) AllValues() []SystemUpdateResultStatus {
+	return []SystemUpdateResultStatus{
+		SystemUpdateResultStatusUpdated,
+		SystemUpdateResultStatusUpToDate,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s SystemUpdateResultStatus) MarshalText() ([]byte, error) {
+	switch s {
+	case SystemUpdateResultStatusUpdated:
+		return []byte(s), nil
+	case SystemUpdateResultStatusUpToDate:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *SystemUpdateResultStatus) UnmarshalText(data []byte) error {
+	switch SystemUpdateResultStatus(data) {
+	case SystemUpdateResultStatusUpdated:
+		*s = SystemUpdateResultStatusUpdated
+		return nil
+	case SystemUpdateResultStatusUpToDate:
+		*s = SystemUpdateResultStatusUpToDate
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// Ref: #/components/schemas/SystemUpdateStatus
+type SystemUpdateStatus struct {
+	CurrentVersion  string                   `json:"currentVersion"`
+	LatestVersion   OptString                `json:"latestVersion"`
+	UpdateAvailable bool                     `json:"updateAvailable"`
+	CanSelfUpdate   bool                     `json:"canSelfUpdate"`
+	BlockReason     OptSelfUpdateBlockReason `json:"blockReason"`
+	Platform        string                   `json:"platform"`
+	ReleaseUrl      OptString                `json:"releaseUrl"`
+	ReleaseNotes    OptString                `json:"releaseNotes"`
+	PublishedAt     OptDateTime              `json:"publishedAt"`
+	CheckedAt       OptDateTime              `json:"checkedAt"`
+}
+
+// GetCurrentVersion returns the value of CurrentVersion.
+func (s *SystemUpdateStatus) GetCurrentVersion() string {
+	return s.CurrentVersion
+}
+
+// GetLatestVersion returns the value of LatestVersion.
+func (s *SystemUpdateStatus) GetLatestVersion() OptString {
+	return s.LatestVersion
+}
+
+// GetUpdateAvailable returns the value of UpdateAvailable.
+func (s *SystemUpdateStatus) GetUpdateAvailable() bool {
+	return s.UpdateAvailable
+}
+
+// GetCanSelfUpdate returns the value of CanSelfUpdate.
+func (s *SystemUpdateStatus) GetCanSelfUpdate() bool {
+	return s.CanSelfUpdate
+}
+
+// GetBlockReason returns the value of BlockReason.
+func (s *SystemUpdateStatus) GetBlockReason() OptSelfUpdateBlockReason {
+	return s.BlockReason
+}
+
+// GetPlatform returns the value of Platform.
+func (s *SystemUpdateStatus) GetPlatform() string {
+	return s.Platform
+}
+
+// GetReleaseUrl returns the value of ReleaseUrl.
+func (s *SystemUpdateStatus) GetReleaseUrl() OptString {
+	return s.ReleaseUrl
+}
+
+// GetReleaseNotes returns the value of ReleaseNotes.
+func (s *SystemUpdateStatus) GetReleaseNotes() OptString {
+	return s.ReleaseNotes
+}
+
+// GetPublishedAt returns the value of PublishedAt.
+func (s *SystemUpdateStatus) GetPublishedAt() OptDateTime {
+	return s.PublishedAt
+}
+
+// GetCheckedAt returns the value of CheckedAt.
+func (s *SystemUpdateStatus) GetCheckedAt() OptDateTime {
+	return s.CheckedAt
+}
+
+// SetCurrentVersion sets the value of CurrentVersion.
+func (s *SystemUpdateStatus) SetCurrentVersion(val string) {
+	s.CurrentVersion = val
+}
+
+// SetLatestVersion sets the value of LatestVersion.
+func (s *SystemUpdateStatus) SetLatestVersion(val OptString) {
+	s.LatestVersion = val
+}
+
+// SetUpdateAvailable sets the value of UpdateAvailable.
+func (s *SystemUpdateStatus) SetUpdateAvailable(val bool) {
+	s.UpdateAvailable = val
+}
+
+// SetCanSelfUpdate sets the value of CanSelfUpdate.
+func (s *SystemUpdateStatus) SetCanSelfUpdate(val bool) {
+	s.CanSelfUpdate = val
+}
+
+// SetBlockReason sets the value of BlockReason.
+func (s *SystemUpdateStatus) SetBlockReason(val OptSelfUpdateBlockReason) {
+	s.BlockReason = val
+}
+
+// SetPlatform sets the value of Platform.
+func (s *SystemUpdateStatus) SetPlatform(val string) {
+	s.Platform = val
+}
+
+// SetReleaseUrl sets the value of ReleaseUrl.
+func (s *SystemUpdateStatus) SetReleaseUrl(val OptString) {
+	s.ReleaseUrl = val
+}
+
+// SetReleaseNotes sets the value of ReleaseNotes.
+func (s *SystemUpdateStatus) SetReleaseNotes(val OptString) {
+	s.ReleaseNotes = val
+}
+
+// SetPublishedAt sets the value of PublishedAt.
+func (s *SystemUpdateStatus) SetPublishedAt(val OptDateTime) {
+	s.PublishedAt = val
+}
+
+// SetCheckedAt sets the value of CheckedAt.
+func (s *SystemUpdateStatus) SetCheckedAt(val OptDateTime) {
+	s.CheckedAt = val
+}
+
+func (*SystemUpdateStatus) getSystemUpdateRes() {}
 
 // Ref: #/components/schemas/TelegramCodeVerifyRequest
 type TelegramCodeVerifyRequest struct {

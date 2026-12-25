@@ -9,6 +9,10 @@ type AbortUploadRes interface {
 	abortUploadRes()
 }
 
+type ApplySystemUpdateRes interface {
+	applySystemUpdateRes()
+}
+
 type AuthorizePublicShareDownloadRes interface {
 	authorizePublicShareDownloadRes()
 }
@@ -199,6 +203,10 @@ type GetPublicShareRes interface {
 
 type GetStorageStatsRes interface {
 	getStorageStatsRes()
+}
+
+type GetSystemUpdateRes interface {
+	getSystemUpdateRes()
 }
 
 type GetUploadRes interface {

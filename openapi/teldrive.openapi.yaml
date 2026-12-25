@@ -66,6 +66,115 @@ paths:
         - System
       security:
         - {}
+  /v1/system/update:
+    get:
+      operationId: getSystemUpdate
+      description: Check whether a newer TelDrive release is available and whether
+        in-place self-update is supported.
+      parameters:
+        - name: refresh
+          in: query
+          required: false
+          schema:
+            type: boolean
+          explode: false
+      responses:
+        "200":
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SystemUpdateStatus"
+        "401":
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "403":
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "502":
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "503":
+          description: Service unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+      tags:
+        - System
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+        - ExternalApiKeyAuth: []
+    post:
+      operationId: applySystemUpdate
+      description: Download, verify, and apply a TelDrive release update, then restart
+        the server process.
+      parameters: []
+      responses:
+        "200":
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SystemUpdateResult"
+        "400":
+          description: The server could not understand the request due to invalid syntax.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "401":
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "403":
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "409":
+          description: The request conflicts with the current state of the server.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "502":
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "503":
+          description: Service unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+      tags:
+        - System
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SystemUpdateRequest"
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+        - ExternalApiKeyAuth: []
   /v1/auth/telegram/start:
     post:
       operationId: telegramLoginStart
@@ -6350,6 +6459,72 @@ components:
       properties:
         error:
           $ref: "#/components/schemas/ErrorDetail"
+    SelfUpdateBlockReason:
+      type: string
+      enum:
+        - container
+        - nix
+        - not_writable
+        - unsupported_platform
+        - dev_build
+    SystemUpdateStatus:
+      type: object
+      required:
+        - currentVersion
+        - updateAvailable
+        - canSelfUpdate
+        - platform
+      properties:
+        currentVersion:
+          type: string
+        latestVersion:
+          type: string
+        updateAvailable:
+          type: boolean
+        canSelfUpdate:
+          type: boolean
+        blockReason:
+          $ref: "#/components/schemas/SelfUpdateBlockReason"
+        platform:
+          type: string
+        releaseUrl:
+          type: string
+        releaseNotes:
+          type: string
+        publishedAt:
+          type: string
+          format: date-time
+        checkedAt:
+          type: string
+          format: date-time
+    SystemUpdateResult:
+      type: object
+      required:
+        - status
+        - previousVersion
+        - targetVersion
+        - restarting
+      properties:
+        status:
+          type: string
+          enum:
+            - updated
+            - up_to_date
+        previousVersion:
+          type: string
+        targetVersion:
+          type: string
+        restarting:
+          type: boolean
+        releaseUrl:
+          type: string
+    SystemUpdateRequest:
+      type: object
+      properties:
+        version:
+          type: string
+          description: Optional target release tag (for example, v2.1.0). Defaults to the
+            latest GitHub release.
     Uuid:
       type: string
       format: uuid
@@ -8374,13 +8549,13 @@ components:
           items:
             $ref: "#/components/schemas/StorageActivity"
   securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: Bearer
     CookieAuth:
       type: apiKey
       in: cookie
       name: teldrive_access
-    BearerAuth:
-      type: http
-      scheme: Bearer
     ExternalApiKeyAuth:
       type: apiKey
       in: header

@@ -19,6 +19,12 @@ type Handler interface {
 	//
 	// DELETE /v1/uploads/{uploadId}
 	AbortUpload(ctx context.Context, params AbortUploadParams) (AbortUploadRes, error)
+	// ApplySystemUpdate implements applySystemUpdate operation.
+	//
+	// Download, verify, and apply a TelDrive release update, then restart the server process.
+	//
+	// POST /v1/system/update
+	ApplySystemUpdate(ctx context.Context, req OptSystemUpdateRequest) (ApplySystemUpdateRes, error)
 	// AuthorizePublicShareDownload implements authorizePublicShareDownload operation.
 	//
 	// Exchange the share password for a 15-minute, share-scoped download cookie.
@@ -232,6 +238,12 @@ type Handler interface {
 	//
 	// GET /v1/storage/stats
 	GetStorageStats(ctx context.Context) (GetStorageStatsRes, error)
+	// GetSystemUpdate implements getSystemUpdate operation.
+	//
+	// Check whether a newer TelDrive release is available and whether in-place self-update is supported.
+	//
+	// GET /v1/system/update
+	GetSystemUpdate(ctx context.Context, params GetSystemUpdateParams) (GetSystemUpdateRes, error)
 	// GetUpload implements getUpload operation.
 	//
 	// Inspect an upload for resume and conflict handling.

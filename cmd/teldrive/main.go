@@ -17,6 +17,7 @@ import (
 	"github.com/tgdrive/teldrive/v2/internal/app"
 	"github.com/tgdrive/teldrive/v2/internal/config"
 	"github.com/tgdrive/teldrive/v2/internal/logging"
+	"github.com/tgdrive/teldrive/v2/internal/updater"
 )
 
 var (
@@ -26,6 +27,7 @@ var (
 )
 
 func main() {
+	updater.CleanupStaleBackup()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if err := newRootCommand().ExecuteContext(ctx); err != nil {
@@ -41,7 +43,7 @@ func newRootCommand() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
-	root.AddCommand(newRunCommand(), newCheckCommand(), newMigrateCommand(), newVersionCommand(), newBackfillPartSizesCommand())
+	root.AddCommand(newRunCommand(), newCheckCommand(), newMigrateCommand(), newVersionCommand(), newUpdateCommand(), newBackfillPartSizesCommand())
 	return root
 }
 
@@ -69,6 +71,11 @@ func newRunCommand() *cobra.Command {
 			}
 			logger.Info("application.starting", "address", cfg.HTTP.Address, "version", buildVersion(), "commit", commit)
 			if err := application.Run(cmd.Context()); err != nil && !errors.Is(err, context.Canceled) {
+				if errors.Is(err, app.ErrRestartRequested) {
+					logger.Info("application.restarting", "version", buildVersion())
+					closeLog()
+					return updater.ReexecSelf()
+				}
 				logger.Error("application.stopped", "error", err)
 				return err
 			}

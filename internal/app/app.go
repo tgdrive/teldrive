@@ -39,12 +39,14 @@ import (
 	"github.com/tgdrive/teldrive/v2/internal/shares"
 	"github.com/tgdrive/teldrive/v2/internal/telegramstore"
 	"github.com/tgdrive/teldrive/v2/internal/transfer"
+	"github.com/tgdrive/teldrive/v2/internal/updater"
 	"github.com/tgdrive/teldrive/v2/internal/uploads"
 )
 
 var (
 	ErrInvalidDependencies = errors.New("invalid application dependencies")
 	ErrAlreadyRunning      = errors.New("application is already running")
+	ErrRestartRequested    = errors.New("application restart requested")
 )
 
 type Dependencies struct {
@@ -52,6 +54,7 @@ type Dependencies struct {
 	Authenticator api.Authenticator
 	Logger        *slog.Logger
 	Version       string
+	Updater       *updater.Service
 }
 
 type App struct {
@@ -67,9 +70,11 @@ type App struct {
 	storage           telegramstore.Storage
 	catalog           *catalog.Service
 
-	mu      sync.Mutex
-	running bool
-	closed  bool
+	mu          sync.Mutex
+	running     bool
+	closed      bool
+	restartCh   chan struct{}
+	restartOnce sync.Once
 }
 
 // New builds the complete v2 backend. It upgrades legacy databases and runs all
@@ -242,6 +247,11 @@ func New(ctx context.Context, cfg config.Config, dependencies Dependencies) (*Ap
 		ConfigureJobs(jobRuntime)
 	handler.UploadEncryptionRequired = cfg.Uploads.EncryptionRequired
 	handler.Images = imageService
+	updaterService := dependencies.Updater
+	if updaterService == nil {
+		updaterService = updater.NewService(updater.Config{CurrentVersion: dependencies.Version})
+	}
+	handler.Updater = updaterService
 	httpServer, err := api.NewServer(handler, api.NewSecurity(authenticator, eventService).WithPublicFileContent(cfg.Security.PublicFileContent))
 	if err != nil {
 		return nil, fmt.Errorf("create generated HTTP server: %w", err)
@@ -270,6 +280,7 @@ func New(ctx context.Context, cfg config.Config, dependencies Dependencies) (*Ap
 		images:            imageService,
 		storage:           storage,
 		catalog:           catalogService,
+		restartCh:         make(chan struct{}),
 		http: &http.Server{
 			Addr:              cfg.HTTP.Address,
 			Handler:           mux,
@@ -279,6 +290,7 @@ func New(ctx context.Context, cfg config.Config, dependencies Dependencies) (*Ap
 			IdleTimeout:       cfg.HTTP.IdleTimeout,
 		},
 	}
+	handler.RequestRestart = application.RequestRestart
 	cleanupPool = false
 	cleanupTelegramDownloads = false
 	cleanupGlobalCache = false
@@ -414,7 +426,23 @@ func (a *App) Serve(ctx context.Context, listener net.Listener) error {
 		shutdownErr := a.Shutdown(shutdownCtx)
 		serveErr := <-serveErrors
 		return errors.Join(shutdownErr, serveErr)
+	case <-a.restartCh:
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), a.config.HTTP.ShutdownTimeout)
+		defer cancel()
+		shutdownErr := a.Shutdown(shutdownCtx)
+		serveErr := <-serveErrors
+		return errors.Join(ErrRestartRequested, shutdownErr, serveErr)
 	}
+}
+
+// RequestRestart signals Serve to perform a graceful shutdown and return ErrRestartRequested.
+func (a *App) RequestRestart() {
+	if a == nil || a.restartCh == nil {
+		return
+	}
+	a.restartOnce.Do(func() {
+		close(a.restartCh)
+	})
 }
 
 // Shutdown stops long-lived SSE handlers, closes HTTP and warm Telegram download clients,
