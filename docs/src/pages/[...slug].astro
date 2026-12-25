@@ -1,40 +1,48 @@
 ---
-import { render, type CollectionEntry } from "astro:content";
+import { render } from "astro:content";
+import type { GetStaticPaths, InferGetStaticPropsType } from "astro";
 import { Docs } from "@/components/docs";
+import { OpenAPIDocs } from "@/components/openapi-docs";
 import { mdxComponents } from "@/components/mdx";
 import "@/styles/global.css";
-import { getPageTree, source } from "@/lib/source";
+import { getPageTree, getSerializedPageTree, source } from "@/lib/source";
 import { getPageImageUrl } from "@/lib/shared";
 import Layout from "@/components/layout.astro";
 import type { TOCItemType } from "fumadocs-core/toc";
 import { findNeighbour } from "fumadocs-core/page-tree";
 
-interface Props {
-  page: CollectionEntry<"docs">;
-}
-
-export async function getStaticPaths() {
+export const getStaticPaths = (() => {
   return source.getPages().map((page) => ({
     params: { slug: page.slugs.length > 0 ? page.slugs.join("/") : undefined },
-    props: { page: page.data._raw },
+    props: { page },
   }));
-}
+}) satisfies GetStaticPaths;
+
+type Props = InferGetStaticPropsType<typeof getStaticPaths>;
 
 const { page } = Astro.props;
-const { Content, headings } = await render(page);
-const slugs = typeof Astro.params.slug === "string" ? Astro.params.slug.split("/") : [];
-const docsPage = source.getPage(slugs)!;
-const image = getPageImageUrl(docsPage).url;
+const image = getPageImageUrl(page).url;
 const tree = getPageTree();
-const neighbours = findNeighbour(tree, docsPage.url);
-const sourceFile = slugs.length > 0 ? `${slugs.join("/")}.mdx` : "index.mdx";
-const editUrl = `https://github.com/tgdrive/teldrive/edit/v2/docs/content/docs/${sourceFile}`;
+const serializedTree = await getSerializedPageTree();
+const neighbours = findNeighbour(tree, page.url);
 
-const toc: TOCItemType[] = headings.map((heading) => ({
-  depth: heading.depth,
-  title: heading.text,
-  url: "#" + heading.slug,
-}));
+let Content: Awaited<ReturnType<typeof render>>["Content"] | undefined;
+let toc: TOCItemType[] = [];
+let editUrl = "";
+
+if (page.type === "docs") {
+  const rendered = await render(page.data._raw);
+  Content = rendered.Content;
+  toc = rendered.headings.map((heading) => ({
+    depth: heading.depth,
+    title: heading.text,
+    url: "#" + heading.slug,
+  }));
+  const sourceFile = page.slugs.length > 0 ? `${page.slugs.join("/")}.mdx` : "index.mdx";
+  editUrl = `https://github.com/tgdrive/teldrive/edit/main/docs/content/docs/${sourceFile}`;
+} else if (page.type === "openapi") {
+  toc = page.data.toc;
+}
 ---
 
 <Layout>
@@ -42,20 +50,34 @@ const toc: TOCItemType[] = headings.map((heading) => ({
   <meta name="title" content={page.data.title} />
   <meta name="description" content={page.data.description} />
   <meta property="og:image" content={image} />
-  <Docs
-    tree={tree}
-    pathname={Astro.url.pathname}
-    params={Astro.params}
-    page={{ toc, footer: { items: neighbours } }}
-    client:load
-  >
-    <h1 class="font-semibold text-3xl tracking-tight">{page.data.title}</h1>
-    <p class="text-base text-fd-muted-foreground mb-8 leading-relaxed">{page.data.description}</p>
-    <div class="prose flex-1">
-      <Content components={mdxComponents} />
-    </div>
-    <div class="mt-12 border-t pt-6 text-sm text-fd-muted-foreground">
-      <a class="hover:text-fd-foreground hover:underline" href={editUrl}>Edit this page on GitHub</a>
-    </div>
-  </Docs>
+  {page.type === "docs" && Content && (
+    <Docs
+      tree={serializedTree}
+      pathname={Astro.url.pathname}
+      params={Astro.params}
+      page={{ toc, footer: { items: neighbours } }}
+      client:load
+    >
+      <h1 class="font-semibold text-3xl tracking-tight">{page.data.title}</h1>
+      <p class="text-base text-fd-muted-foreground mb-8 leading-relaxed">{page.data.description}</p>
+      <div class="prose flex-1">
+        <Content components={mdxComponents} />
+      </div>
+      <div class="mt-12 border-t pt-6 text-sm text-fd-muted-foreground">
+        <a class="hover:text-fd-foreground hover:underline" href={editUrl}>Edit this page on GitHub</a>
+      </div>
+    </Docs>
+  )}
+  {page.type === "openapi" && (
+    <OpenAPIDocs
+      tree={serializedTree}
+      pathname={Astro.url.pathname}
+      params={Astro.params}
+      title={page.data.title}
+      description={page.data.description}
+      page={{ toc, footer: { items: neighbours } }}
+      props={page.data.getOpenAPIPageProps()}
+      client:load
+    />
+  )}
 </Layout>

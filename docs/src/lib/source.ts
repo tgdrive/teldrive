@@ -4,11 +4,22 @@ import { type CollectionEntry, getCollection } from 'astro:content';
 import * as path from 'node:path';
 import { structure, type StructuredData } from 'fumadocs-core/mdx-plugins';
 import type { Node, Root } from 'fumadocs-core/page-tree';
+import { openapi } from './openapi';
 
-export const source = loader({
-  source: await createMySource(),
-  baseUrl: import.meta.env.BASE_URL,
-});
+export const source = loader(
+  {
+    docs: await createMySource(),
+    openapi: await openapi.staticSource({
+      baseDir: 'api',
+      per: 'operation',
+      groupBy: 'tag',
+    }),
+  },
+  {
+    baseUrl: import.meta.env.BASE_URL,
+    plugins: [openapi.loaderPlugin()],
+  },
+);
 
 export function getStructuredData(entry: CollectionEntry<'docs'>): StructuredData {
   return structure(entry.body);
@@ -19,12 +30,15 @@ export function getPageTree(): Root {
   return { ...tree, children: tree.children.map(withBaseUrl) };
 }
 
+export async function getSerializedPageTree() {
+  return source.serializePageTree(getPageTree());
+}
+
 function withBaseUrl(node: Node): Node {
   if (node.type === 'page') {
     return {
       ...node,
       url: prefixBase(node.url),
-      ...(node.url === '/api/' ? { external: true } : {}),
     };
   }
 

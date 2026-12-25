@@ -8,6 +8,7 @@ node_modules/
 
 # generated documentation inputs
 public/openapi.yaml
+public/openapi.json
 
 # logs
 npm-debug.log*

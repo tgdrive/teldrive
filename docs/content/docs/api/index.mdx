@@ -1,0 +1,22 @@
+---
+title: API Reference
+description: HTTP API endpoints, authentication, and OpenAPI specification for Teldrive.
+---
+
+Teldrive exposes a REST and SSE HTTP API generated from TypeSpec. Use the sidebar to browse every endpoint by tag, inspect request and response schemas, generate client snippets, or test requests directly in the playground.
+
+## Authentication
+
+Protected endpoints accept either:
+
+- **API key (recommended for scripts and automation)**: pass `Authorization: Bearer <token>` using a key created from the web UI or `POST /api/api-keys`.
+- **Browser session cookie**: established via the Telegram login flow under `Authentication`.
+
+See [Security & Encryption](/configuration/security-and-encryption) for JWT, cookie, and session configuration.
+
+## OpenAPI Specification
+
+Download the raw machine-readable OpenAPI 3.0 spec for code generation or importing into Postman, Insomnia, or Bruno:
+
+- [openapi.yaml](/openapi.yaml)
+- [openapi.json](/openapi.json)

@@ -1,7 +1,8 @@
+import { useMemo, type ReactNode } from 'react';
 import { DocsLayout } from 'fumadocs-ui/layouts/docs';
 import { DocsPage, type DocsPageProps } from 'fumadocs-ui/layouts/docs/page';
 import type { Root } from 'fumadocs-core/page-tree';
-import type { ReactNode } from 'react';
+import { deserializePageTree, type SerializedPageTree } from 'fumadocs-core/source/client';
 import { navigate } from 'astro:transitions/client';
 import { RootProvider } from 'fumadocs-ui/provider/astro';
 import type { AstroProviderProps } from 'fumadocs-core/framework/astro';
@@ -16,12 +17,17 @@ export function Docs({
   params,
   page,
 }: {
-  tree: Root;
+  tree: Root | SerializedPageTree;
   children: ReactNode;
   pathname: string;
   params: AstroProviderProps['params'];
   page?: DocsPageProps;
 }) {
+  const resolvedTree = useMemo(
+    () => (typeof tree === 'object' && '$fumadocs_loader' in tree ? deserializePageTree(tree) : tree),
+    [tree],
+  );
+
   return (
     <RootProvider
       pathname={pathname}
@@ -31,13 +37,13 @@ export function Docs({
       search={{ SearchDialog }}
     >
       <DocsLayout
-        tree={tree}
+        tree={resolvedTree}
         githubUrl="https://github.com/tgdrive/teldrive"
         themeSwitch={{ enabled: true }}
         nav={{
           title: (
             <span className="inline-flex items-center gap-2 font-semibold tracking-tight">
-              <img src={`${base}/favicon.svg`} alt="" width={20} height={20} className="size-5 rounded-sm" />
+              <img src={`${base}/favicon-32x32.png`} alt="" width={20} height={20} className="size-5 rounded-sm" />
               <span>Teldrive</span>
             </span>
           ),

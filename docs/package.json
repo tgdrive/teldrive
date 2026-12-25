@@ -17,13 +17,15 @@
     "@astrojs/markdown-remark": "^7.3.10",
     "@astrojs/mdx": "^8.1.6",
     "@astrojs/react": "^7.1.9",
-    "@scalar/api-reference": "^1.82.0",
+    "@pierre/highlights": "^0.7.0",
     "astro": "^7.4.13",
     "fumadocs-core": "16.19.5",
+    "fumadocs-openapi": "^13.0.2",
     "fumadocs-ui": "npm:@fumadocs/base-ui@16.19.5",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "sharp": "^0.35.5",
+    "shiki": "^4.8.2",
     "takumi-js": "^2.21.0"
   },
   "devDependencies": {

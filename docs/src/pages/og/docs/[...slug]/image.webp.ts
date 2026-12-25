@@ -19,7 +19,7 @@ export const GET: APIRoute = ({ params }) => {
   return generateOGImage({
     title: page.data.title,
     description: page.data.description,
-    site: 'Astro',
+    site: 'Teldrive',
     format: 'webp',
   });
 };
