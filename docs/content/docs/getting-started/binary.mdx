@@ -1,0 +1,96 @@
+---
+title: Release binary
+description: Install a standalone Teldrive binary on Linux, macOS, or Windows and run it as a systemd service.
+---
+
+Release builds are standalone binaries for Linux (`amd64`, `arm`, `arm64`, built with `CGO_ENABLED=0`), macOS (`amd64`, `arm64`), and Windows (`amd64`, `arm64`).
+
+## Install
+
+```bash title="Linux installer"
+curl -fsSL https://tgdrive.github.io/teldrive/install.sh -o install.sh
+less install.sh
+bash install.sh
+```
+
+```powershell title="Windows installer"
+Invoke-WebRequest https://tgdrive.github.io/teldrive/install.ps1 -OutFile install.ps1
+Get-Content .\install.ps1
+.\install.ps1
+```
+
+```bash title="Manual archive (Linux)"
+tar -xzf teldrive-X.Y.Z-linux-amd64.tar.gz
+sudo install -m 0755 teldrive /usr/local/bin/teldrive
+teldrive version
+```
+
+- **Linux installer:** Requires Bash, `curl`, `tar`, and `sha256sum` (Python 3 is only needed for automatic latest-version detection). Pass a version (`bash install.sh 2.0.0`) to pin, or set `TELDRIVE_INSTALL_DIR` to override `~/.local/bin`.
+- **Windows installer:** Use `-Version 2.0.0` or `-InstallDir PATH` to override defaults, and add `%LOCALAPPDATA%\Teldrive\bin` to your user `PATH`.
+- Both installers verify release checksums and install the binary plus shell completions. PostgreSQL, config files, and service units are set up separately below.
+
+## Create service user and config
+
+1. Create a dedicated system user and config directory:
+
+```bash
+sudo useradd --system --home-dir /var/lib/teldrive --create-home --shell /usr/sbin/nologin teldrive
+sudo install -d -o root -g teldrive -m 0750 /etc/teldrive
+```
+
+2. Create a PostgreSQL role and database (for example, `teldrive`), then generate keys (`openssl rand -hex 32` for `signing-key`, `openssl rand -base64 32` for `data-key`) and write `/etc/teldrive/config.toml`:
+
+```toml title="/etc/teldrive/config.toml"
+[http]
+address = "127.0.0.1:8080"
+
+[database]
+url = "postgres://teldrive:YOUR_PASSWORD@127.0.0.1:5432/teldrive?sslmode=disable"
+
+[security]
+signing-key = "YOUR_SIGNING_KEY"
+data-key = "YOUR_BASE64_DATA_KEY"
+allowed-users = ["your_telegram_username"]
+```
+
+3. Lock down permissions and validate:
+
+```bash
+sudo chown root:teldrive /etc/teldrive/config.toml
+sudo chmod 0640 /etc/teldrive/config.toml
+sudo -u teldrive /usr/local/bin/teldrive check --config /etc/teldrive/config.toml
+```
+
+## systemd service
+
+Create `/etc/systemd/system/teldrive.service`:
+
+```ini title="/etc/systemd/system/teldrive.service"
+[Unit]
+Description=Teldrive
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=teldrive
+Group=teldrive
+ExecStart=/usr/local/bin/teldrive run --config /etc/teldrive/config.toml
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Enable and start:
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now teldrive
+sudo systemctl status teldrive
+```
+
+Keep `http.address = "127.0.0.1:8080"` when terminating TLS with a local reverse proxy; see [Production & reverse proxy](/deployment/production-and-proxy).

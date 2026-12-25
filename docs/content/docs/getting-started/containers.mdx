@@ -1,0 +1,65 @@
+---
+title: Containers
+description: Run the official Teldrive container image with Docker or Podman, mount config files, and persist caches.
+---
+
+Official images are published to GitHub Container Registry:
+
+```text
+ghcr.io/tgdrive/teldrive:<tag>
+```
+
+- **Exact version** (`:2.0.6`): pin in production for predictable upgrades and rollbacks.
+- **Major version** (`:2`): follows updates within major version 2.
+- **Latest** (`:latest`): follows the newest release, including future major versions.
+
+For a full Teldrive + PostgreSQL Compose stack, start with [Quick start](/getting-started/quick-start).
+
+## Run against an existing PostgreSQL instance
+
+```bash title="Docker (for Podman, replace docker with podman)"
+docker run --rm \
+  -p 127.0.0.1:8080:8080 \
+  -e TELDRIVE_HTTP_ADDRESS=0.0.0.0:8080 \
+  -e TELDRIVE_DATABASE_URL='postgres://teldrive:password@db.example:5432/teldrive?sslmode=require' \
+  -e TELDRIVE_SECURITY_SIGNING_KEY='YOUR_SIGNING_KEY' \
+  -e TELDRIVE_SECURITY_DATA_KEY='YOUR_DATA_KEY' \
+  ghcr.io/tgdrive/teldrive:2
+```
+
+Inside a container, `TELDRIVE_HTTP_ADDRESS` must listen on `0.0.0.0:8080` while host port publishing (`127.0.0.1:8080:8080`) restricts external access.
+
+## Mount a config file
+
+The official image is distroless and runs as `nonroot` (UID/GID `65532:65532`, home `/home/nonroot`). Mounting a config file at `/home/nonroot/.teldrive/config.toml` (or `.yaml` / `.yml`) is discovered automatically without `--config`:
+
+```yaml title="Compose"
+services:
+  teldrive:
+    volumes:
+      - ./config.toml:/home/nonroot/.teldrive/config.toml:ro
+```
+
+```bash title="docker run flag"
+--mount type=bind,src="$(pwd)/config.toml",dst=/home/nonroot/.teldrive/config.toml,readonly
+```
+
+Ensure the host file is readable by UID/GID `65532:65532`. `TELDRIVE_*` environment variables override values in the mounted file.
+
+## Persist image and download caches
+
+The image sets `TELDRIVE_CACHE_IMAGES_DIRECTORY=/var/cache/teldrive/images` and pre-creates it owned by `65532:65532`. Mount a named volume to preserve resized thumbnails across container recreations:
+
+```yaml
+services:
+  teldrive:
+    volumes:
+      - image-cache:/var/cache/teldrive/images
+
+volumes:
+  image-cache:
+```
+
+For bind mounts (or a read-only root filesystem), ensure the host directory is writable by UID/GID `65532:65532`. To move the image cache path inside the container, override `TELDRIVE_CACHE_IMAGES_DIRECTORY` (it takes precedence over `cache.images.directory` in config files).
+
+See [Caching & transfers](/configuration/caching-and-transfers) for optional `varc` disk caching and read-only `local-import-roots` mounts, and [Production & reverse proxy](/deployment/production-and-proxy) for containerized proxy `trusted-proxies` CIDRs.

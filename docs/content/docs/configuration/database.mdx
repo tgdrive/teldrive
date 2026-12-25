@@ -1,23 +1,53 @@
 ---
 title: Database
-description: Configure PostgreSQL schema, pooling, migrations, and connectivity.
+description: Configure PostgreSQL connectivity, schema, migrations, connection pooling, TLS, and optional PgDog.
 ---
 
-## PgDog
+Teldrive stores all metadata, auth state, encrypted Telegram credentials, shares, uploads, events, and River/RiverPro job queues in PostgreSQL.
 
-You can place [PgDog](https://docs.pgdog.dev/) between Teldrive and PostgreSQL to manage database connections. It is optional; direct PostgreSQL connections remain the simplest setup.
+## Basic configuration
 
-This setup uses transaction pooling, passthrough authentication, and pub/sub. PgDog is not covered by Teldrive integration tests; validate the complete setup before using it in production.
+```yaml
+database:
+  url: postgres://teldrive:password@127.0.0.1:5432/teldrive?sslmode=disable
+  schema: teldrive
+  application-name: teldrive-v2
+  auto-migrate-legacy: true
+```
 
-### 1. Prepare PostgreSQL and the network
+- **`database.url`** (required): standard PostgreSQL connection string. URL-encode special characters in the password.
+- **`database.schema`** (default `teldrive`): holds both application and River/RiverPro tables. Change only if you intentionally isolate into another PostgreSQL schema.
+- **TLS:** Use `sslmode=disable` only on loopback or trusted private networks; use `sslmode=require` or `sslmode=verify-full` for remote or managed databases.
 
-Create the PostgreSQL database and login role first, using the [production deployment guide](/deployment/production). The example below assumes both are named `teldrive`. The role must have permission to run Teldrive's startup migrations in the configured schema.
+## Migrations
 
-Keep PostgreSQL and PgDog on a private network. Allow Teldrive to reach PgDog on port `6432`, and PgDog to reach PostgreSQL on port `5432`. Do not expose either port publicly.
+Teldrive runs application, River, and RiverPro migrations automatically during `teldrive run` and `teldrive check`. Do not apply migration SQL manually.
 
-### 2. Create `pgdog.toml`
+`database.auto-migrate-legacy: true` automatically detects and migrates a Teldrive v1 database (`public.goose_db_version`). See [Upgrading & v1 migration](/deployment/upgrading-and-migration#migrating-from-teldrive-v1).
 
-Save this as `pgdog.toml` on the host or inside the container running PgDog:
+## Connection pool
+
+Pool defaults are listed in the [configuration reference](/configuration/reference#database) (`max-connections`, `min-connections`, `max-connection-idle`, `max-connection-life`, `health-check-interval`, `connect-timeout`).
+
+Each Teldrive process maintains its own pool. When running multiple instances, budget the sum of all process pools against PostgreSQL's `max_connections` (leaving room for admin and `LISTEN`/`NOTIFY` connections).
+
+## Optional: PgDog connection pooler
+
+Direct PostgreSQL connections are the simplest and fully tested setup. You can optionally place [PgDog](https://docs.pgdog.dev/) between Teldrive and PostgreSQL using transaction pooling, passthrough auth, and pub/sub.
+
+<Callout type="info">
+  PgDog is not covered by Teldrive's integration test suite. Validate migrations, uploads/downloads, live SSE updates, and periodic jobs before using it in production.
+</Callout>
+
+<Steps>
+<Step>
+### Keep PgDog and PostgreSQL private
+
+Allow Teldrive to reach PgDog on port `6432` and PgDog to reach PostgreSQL on port `5432` over a private network. The PostgreSQL login role must have permission to run startup migrations in the configured schema.
+</Step>
+
+<Step>
+### Create `pgdog.toml`
 
 ```toml
 [general]
@@ -41,109 +71,24 @@ database_name = "teldrive"
 role = "primary"
 ```
 
-Replace `postgres` with the PostgreSQL hostname reachable **from PgDog**. `name` is the database name clients request from PgDog; `database_name` is the actual PostgreSQL database. These are unrelated to Teldrive's `database.schema` setting.
+- `pub_sub_channel_size` is required because Teldrive and River/RiverPro rely on PostgreSQL `LISTEN`/`NOTIFY`.
+- `passthrough_auth = "enabled_plain"` avoids static entries in `users.toml`; pair it with TLS (`tls_client_required = true`) on untrusted networks and configure PgDog → PostgreSQL TLS separately per the [PgDog docs](https://docs.pgdog.dev/configuration/pgdog.toml/general/).
+- `default_pool_size` applies per user/database; budget against PostgreSQL capacity and route Teldrive to the `primary` role only.
+</Step>
 
-Passthrough authentication uses the client's PostgreSQL username/password to create pools automatically, so this example does not need a static user entry in `users.toml`. `enabled_plain` requests password authentication; TLS protects that password in transit. Provide a certificate and private key readable by the PgDog process, mounting them into the container if applicable. The TLS settings above protect **Teldrive → PgDog**; configure **PgDog → PostgreSQL** TLS separately for your network using the [PgDog general configuration reference](https://docs.pgdog.dev/configuration/pgdog.toml/general/).
-
-`pub_sub_channel_size` enables PgDog's pub/sub support. Teldrive and River/RiverPro use `LISTEN`/`NOTIFY`, so do not omit this setting when testing transaction pooling.
-
-`default_pool_size = 10` is a starting point, not a global connection limit: pools are created per user/database. Budget the total against PostgreSQL capacity and leave room for administration and notification connections. Route Teldrive to the primary; do not enable sharding or read-replica routing without testing.
-
-### 3. Start PgDog
-
-With the PgDog binary installed, start it with the configuration path explicitly:
+<Step>
+### Start PgDog and point Teldrive at it
 
 ```bash
 pgdog --config /etc/pgdog/pgdog.toml
 ```
 
-Use the actual path where you saved the file. For a container deployment, mount the TOML file and TLS files at the paths used above, and pass the same `--config` argument to its PgDog process. Confirm PgDog can resolve and connect to PostgreSQL before starting Teldrive.
-
-### 4. Point Teldrive at PgDog
-
-Set the database URL in Teldrive's environment:
-
 ```bash
-export TELDRIVE_DATABASE_URL='postgres://teldrive:URL_ENCODED_PASSWORD@pgdog:6432/teldrive?sslmode=require'
-```
-
-Replace `pgdog` with the hostname reachable **from Teldrive**, and URL-encode special characters in the PostgreSQL password. The URL's database name must match `[[databases]].name`.
-
-`sslmode=require` requires encryption but does not establish hostname verification by itself. Prefer `sslmode=verify-full` with a trusted CA and a certificate matching the PgDog hostname. For local development **only**, you can omit the three client TLS settings and use `sslmode=disable`; never do this across an untrusted network with `enabled_plain`.
-
-### 5. Validate before production
-
-Using the same configuration and environment as your service:
-
-```bash
+export TELDRIVE_DATABASE_URL='postgres://teldrive:URL_ENCODED_PASSWORD@pgdog:6432/teldrive?sslmode=verify-full'
 teldrive check
 teldrive run
 ```
 
-- Confirm startup migrations succeed through PgDog.
-- Upload and download a file, then verify background tasks complete.
-- Verify live events update the UI and periodic jobs fire; successful connections alone do not validate pub/sub.
-- If running multiple replicas, test concurrent startup and budget their client pools together.
-
-If authentication fails, check the PostgreSQL credentials and authentication rules. If TLS fails, check certificate paths and hostname trust. If live events or background jobs stall, check PgDog pub/sub and transaction-pooling behavior; use a direct PostgreSQL connection while investigating.
-
-## Configuration
-
-```yaml
-database:
-  schema: teldrive
-  url: postgres://teldrive:password@127.0.0.1:5432/teldrive?sslmode=disable
-  application-name: teldrive-v2
-  auto-migrate-legacy: true
-```
-
-`database.url` is required.
-
-## Schema
-
-Default: `teldrive`.
-
-Teldrive uses the configured schema for application and River/RiverPro tables. Use a different valid PostgreSQL identifier only when you intentionally need another schema.
-
-## Migrations
-
-Teldrive runs its application, River, and RiverPro migrations during initialization. Do not run migration SQL manually.
-
-`auto-migrate-legacy: true` enables automatic v1 detection/migration. See [Migrate from Teldrive v1](/deployment/v1-migration).
-
-## Pool
-
-| Setting | Default |
-| --- | ---: |
-| `max-connections` | `25` |
-| `min-connections` | `2` |
-| `max-connection-idle` | `5m` |
-| `max-connection-life` | `30m` |
-| `health-check-interval` | `30s` |
-| `connect-timeout` | `10s` |
-
-For multiple Teldrive processes, budget the sum of all process pools against PostgreSQL's connection limit.
-
-## TLS
-
-`sslmode=disable` is suitable only for trusted local/private networking. Use the TLS settings required by your remote/managed PostgreSQL provider.
-
-## Backup
-
-Use [Backup and restore](/deployment/backup-and-restore). PostgreSQL backups and `security.data-key` are both required for full recovery.
-
-## Connection failures
-
-Check:
-
-- hostname/port from Teldrive's network namespace;
-- database, user, password, and URL escaping;
-- TLS mode;
-- firewall/container network;
-- PostgreSQL readiness and connection limits.
-
-Validate with:
-
-```bash
-teldrive check
-```
+For local development only, you can omit the PgDog TLS keys and use `sslmode=disable`.
+</Step>
+</Steps>

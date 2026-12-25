@@ -1,0 +1,37 @@
+---
+title: Troubleshooting
+description: Symptom-driven diagnostics for startup, database, HTTPS login, SSE, transfer timeouts, proxies, and encryption errors.
+---
+
+Start every investigation by running `teldrive check` and reading the first error in the logs:
+
+```bash title="Binary"
+teldrive check --config /etc/teldrive/config.toml
+```
+
+```bash title="Compose"
+docker compose run --rm teldrive check
+docker compose logs --tail=300 teldrive
+```
+
+Temporarily enable verbose logs with `logging.log-level: debug` and `logging.log-format: text` (redact secrets before sharing, then revert to `info`). For persistent file logs, see [Operations → Logging](/deployment/operations#logging).
+
+## Startup and connectivity
+
+| Symptom | Likely cause | Fix |
+| --- | --- | --- |
+| **Exits immediately on startup** | Missing/unreachable DB, `signing-key` < 32 chars, invalid Base64 `data-key` (must decode to 32 bytes), both `proxy` and `mtproxy` set, invalid `encryption` keys/version, or unwritable cache/log directory. | Fix the first validation error reported by `teldrive check`. Never replace `security.data-key` on an existing database. |
+| **Container is unreachable** | Listening on `127.0.0.1:8080` inside the container namespace. | Set `TELDRIVE_HTTP_ADDRESS=0.0.0.0:8080` and bind host loopback via `ports: ["127.0.0.1:8080:8080"]`. |
+| **PostgreSQL connection failure** | Wrong host/port, unescaped password characters, wrong `sslmode`, or using `localhost` inside Compose. | Test with `pg_isready -h postgres -p 5432 -U teldrive -d teldrive`, use the Compose service name, and URL-encode special characters in the password. |
+| **NTP startup failure** | `telegram.ntp: true` cannot reach UDP port 123 (NTP bypasses Telegram proxies). | Allow outbound UDP 123 to `telegram.ntp-server`, or disable `telegram.ntp` if the host clock is already synced. |
+
+## Authentication, SSE, and transfers
+
+| Symptom | Likely cause | Fix |
+| --- | --- | --- |
+| **Login fails behind HTTPS** | Proxy not sending `X-Forwarded-Proto: https` or not listed in `http.trusted-proxies`. | Add the proxy's direct IP/CIDR to `http.trusted-proxies` and access one canonical HTTPS origin ([Reverse proxy](/deployment/production-and-proxy)). |
+| **Login disappears after restart** | `security.signing-key` or `security.data-key` changed, or PostgreSQL data volume is ephemeral. | Persist PostgreSQL storage and keep both security keys fixed across restarts. |
+| **Live task progress only updates after refresh** | Reverse proxy or CDN is buffering SSE responses or closing idle streams. | Disable `proxy_buffering` / `proxy_request_buffering` and raise proxy idle timeouts. |
+| **Uploads fail at a fixed duration** | A proxy, CDN, or load balancer has a shorter timeout than Teldrive's `1h` HTTP read/write timeout. | Compare timeouts across `client → CDN → reverse proxy → Teldrive` and raise the shortest limit. |
+| **Encryption errors after key rotation** | Old key version removed from `encryption.keys` while existing files still reference it. | Keep every referenced key version in `encryption.keys` when bumping `encryption.active-key-version`. |
+| **Errors only with multiple instances** | Mismatched keys/versions, `bot-rotation-backend: memory`, shared disk cache directory, or exhausted PostgreSQL connections. | Share identical keys/DB config, set `telegram.bot-rotation-backend: database`, give each replica its own cache directory, and budget aggregate `database.max-connections`. |

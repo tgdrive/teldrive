@@ -1,0 +1,37 @@
+---
+title: Video player
+description: Stream videos in the web UI with caption styling, multi-track MKV/WebM audio, and embedded subtitles.
+---
+
+Double-click any video in **Files** (or open one from a [public share](/guides/files-and-sharing#sharing)) to play it in the embedded Video.js player. Videos stream over HTTP byte-range requests so seeking only fetches the needed ranges. You can also load local `.srt` or `.vtt` subtitle files directly from the player menu.
+
+## Caption appearance
+
+Configure font, size, scale, colors, opacity, edge effects, vertical position, line spacing, and subtitle delay in **Settings → Player → Caption appearance**. Changes are saved to your account and sync across browsers and devices. The player UI follows your Teldrive language setting.
+
+## Embedded audio tracks and subtitles
+
+Browsers natively expose only the first audio track of `.mkv` and `.webm` containers. Teldrive includes an optional client-side track reader (**off by default**) that exposes additional audio tracks and embedded text subtitles.
+
+Enable it in **Settings → Player → Video player → Audio tracks and subtitles from the file**. When disabled, the player loads no extra code and never inspects the container.
+
+### Shared links
+
+Visitors opening a public share inherit the share owner's player setting only if you also enable **Settings → Player → Video player → Also on shared links** (off by default, requires the account setting above).
+
+### Behavior when enabled
+
+For `.mkv` and `.webm` files with multiple audio tracks or embedded subtitles:
+
+- **Audio tracks:** An **Audio** menu appears in the player. Switching tracks continues from the current timestamp and remembers your preferred language for future videos.
+- **Embedded subtitles:** Text subtitles (`SRT`, `ASS/SSA`, `WebVTT`) appear under **Settings → Subtitles** alongside local file upload and render using your caption appearance settings.
+- **How playback works:** For multi-track files, the browser remuxes the video stream unchanged with the selected audio track via Media Source Extensions (MSE) and transcodes unsupported audio codecs (such as AC-3 / E-AC-3) to Opus in-browser. Nothing changes on the server.
+- **Single-track files** that the browser can already play bypass remuxing and play normally.
+
+### Known limits
+
+- **Image subtitles** (`PGS`, `VobSub`) are listed in the menu but cannot be rendered.
+- **ASS/SSA styling** is stripped to plain text rendered with your caption appearance settings; vector drawings and animations are skipped.
+- **Video codecs** depend on browser and hardware decoding support (for example, HEVC requires hardware decode). If MSE playback fails, the player falls back to standard playback without the Audio switcher.
+- **E-AC-3 decoding** uses WebCodecs and requires a secure context (`HTTPS` or `localhost`). Over plain HTTP those tracks are marked unsupported.
+- **Extra bandwidth & share limits:** Reading embedded subtitles fetches the watched segments again in the background, and each HTTP range request counts toward a share's download limit if one is configured.

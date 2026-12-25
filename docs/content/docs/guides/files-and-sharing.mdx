@@ -1,0 +1,57 @@
+---
+title: Files & sharing
+description: Manage files, image previews, trash, public share links, and user grants in the web UI.
+---
+
+The **Files** view supports list and grid layouts, multi-selection, clipboard-style copy/cut/paste, rename, sharing, downloads, and Trash.
+
+## Navigating and managing files
+
+- **Selection:** Single-click selects an item; double-click opens a folder or previews a file. Copy, move, and trash work on multi-selections; rename and share are single-item actions.
+- **Metadata-only renames:** Renaming updates PostgreSQL metadata without re-uploading file payloads to Telegram.
+- **Downloads:** Downloads support HTTP byte-range requests for seeking and streaming.
+- **Trash:** Deleting moves items to **Trash**, where they can be restored or permanently purged.
+
+## Image previews and resize API
+
+Grid view renders WebP thumbnails for JPEG, PNG, WebP, and HEIC/HEIF files—including encrypted uploads—without modifying the originals. List view keeps file icons, and public share pages do not request thumbnails.
+
+Configure preview behavior per account in **Settings → Appearance → Image thumbnails** (toggle on/off, width `64`–`1024` px, default `208` px; high-DPI displays request `2×` width).
+
+Previews are generated in-process via `gimg` and cached on disk (configured under [`cache.images`](/configuration/reference#cache)).
+
+<Callout type="warn" title="Image cache stores decoded thumbnails">
+  Resized thumbnails are cached in plaintext even when the source upload is encrypted. Keep `cache.images.directory` private and use a separate directory per Teldrive instance. Set `cache.images.directory` to an empty string to disable disk persistence.
+</Callout>
+
+Authenticated clients can also request resized WebP output directly from the content endpoint:
+
+```text
+/api/v1/files/{fileId}/content/{fileName}?w=416&h=288&q=80
+```
+
+- `w` and `h` accept `1`–`2048` px (supply at least one; omitted dimension caps at `2048` px, fit without cropping or upscaling).
+- `q` accepts `1`–`100` (default `85`). Orientation is applied and transparency is preserved.
+- Inputs are capped at `32 MiB` and `24 million` pixels. Resize requests disallow `Range`, `download`, and `d`, and always require authentication even if `security.public-file-content` is enabled.
+
+## Sharing
+
+Teldrive supports **public links** for external access and **user grants** for other accounts on the same server.
+
+### Public links
+
+A public link can restrict access with:
+
+- **Permission:** `read` or `edit` (`edit` allows writes under the shared root)
+- **Password:** API clients pass `X-Share-Password`
+- **Expiration** and **maximum download count**
+
+Browser downloads stream directly to the browser's download manager without buffering in memory. For password-protected shares, the UI exchanges the password for a 15-minute, share-scoped `HttpOnly` cookie (`Secure` over HTTPS) that authorizes file content only—the password never appears in the download URL.
+
+Changing the password, revoking the share, expiring it, or hitting its download limit blocks new requests immediately. Cookie expiry does not interrupt an active stream.
+
+### User grants and revocation
+
+To share with another user on the same Teldrive server without creating a public link, grant them `read` or `edit` access; shared items appear under **Shared with me**. Revoking any share or grant removes access without deleting the underlying files.
+
+For exact request and response schemas, see the [API Reference](/api/).

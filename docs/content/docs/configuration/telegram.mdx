@@ -1,127 +1,81 @@
 ---
-title: Telegram settings
-description: Configure Telegram connectivity, concurrency, channels, proxies, and download clients.
+title: Telegram
+description: Configure Telegram app credentials, rate limiting, NTP clock sync, concurrency, bot rotation, and proxies.
 ---
 
-Teldrive includes public Telegram application credentials. For your own credentials, follow [Custom Telegram application](/getting-started/telegram-application).
+Teldrive ships with public Telegram application credentials and works out of the box. See the [configuration reference](/configuration/reference#telegram) for every default value.
 
-## Connection
+## Custom Telegram application (optional)
 
-```yaml
+Override the built-in credentials only if you want to use your own `api_id` and `api_hash` from [my.telegram.org](https://my.telegram.org) (**API development tools**):
+
+```yaml title="YAML"
 telegram:
-  backend: remote
-  dial-timeout: 10s
-  reconnect-timeout: 5m
-  max-retries: 10
-  rate-limit: false
-  rate-interval: 50ms
-  rate-burst: 10
+  app-id: 12345678
+  app-hash: 0123456789abcdef0123456789abcdef
 ```
 
-Rate limiting is disabled by default; enable it (`rate-limit: true`) if you want client-side pacing per Telegram account. When enabled, the limit applies to each Telegram account separately: your user account and every bot each get their own `rate-interval`/`rate-burst` budget, so adding bots adds request capacity.
-
-## NTP clock
-
-NTP is **disabled by default**. Enable it explicitly if the server clock is incorrect and Telegram rejects messages:
-
-```yaml
-telegram:
-  ntp: true
-  ntp-server: pool.ntp.org
+```toml title="TOML"
+[telegram]
+app-id = 12345678
+app-hash = "0123456789abcdef0123456789abcdef"
 ```
 
-Or set `TELDRIVE_TELEGRAM_NTP=true` and optionally `TELDRIVE_TELEGRAM_NTP_SERVER`.
-
-The remote Telegram backend queries the server once when its client factory starts and shares the resulting time offset across clients. It does not change the system clock or periodically resynchronize; restart Teldrive to refresh the offset. If the initial NTP query fails, startup fails rather than silently using the system clock. NTP requires direct outbound UDP (normally port 123); it does not use the Telegram proxy. The filesystem backend does not query NTP.
-
-## Uploads
-
-```yaml
-telegram:
-  upload-threads: 8
+```bash title="Environment"
+TELDRIVE_TELEGRAM_APP_ID=12345678
+TELDRIVE_TELEGRAM_APP_HASH=0123456789abcdef0123456789abcdef
 ```
 
-Valid range: `1`–`32`. Increase only after measuring throughput and Telegram errors.
+Keep `app-hash` private.
 
-## Downloads
+## Connection, rate limiting, and NTP
 
-```yaml
-telegram:
-  download-bots: 0
-  download-client-pool: true
-  download-read-buffers: 32
-  download-read-parallel: 4
-```
+- **Client-side rate limiting** (`telegram.rate-limit`, disabled by default): when enabled, enforces `rate-interval` and `rate-burst` **per Telegram account**—your user account and each bot get independent budgets, so adding bots increases total request capacity.
+- **NTP clock offset** (`telegram.ntp`, disabled by default): enable if host clock drift causes Telegram to reject messages (`telegram.ntp-server` defaults to `pool.ntp.org`). Teldrive queries NTP once at startup over direct outbound UDP (port 123, bypassing any Telegram proxy) and shares the offset across clients without altering the OS clock. If the initial query fails, startup fails; restart Teldrive to refresh the offset.
 
-- `download-bots`: `0` uses the authenticated user; any positive value enables the first N enabled bots (by bot ID) for downloads.
-- `download-client-pool`: keeps one authenticated download client warm per download bot (or the user account) when enabled. Each download still goes to the least-loaded bot; idle warm clients do not count as load.
-- `download-read-buffers`: prefetched chunks per stream, range `1`–`256`.
-- `download-read-parallel`: concurrent chunk fetches per stream, range `1`–`32`.
+## Uploads and downloads
 
-Increasing buffering/parallelism raises memory and Telegram request pressure across simultaneous downloads.
+Key transfer concurrency knobs:
 
-## Storage channels
+- `telegram.upload-threads` (`1`–`32`): parallel part upload workers.
+- `telegram.download-bots`: `0` uses your authenticated user account for previews/streams; a positive value `N` uses the first `N` enabled bots (by bot ID).
+- `telegram.download-client-pool`: keeps one warm authenticated client per download bot (or user account). Idle warm clients do not count as active load.
+- `telegram.download-read-parallel` (`1`–`32`) and `telegram.download-read-buffers` (`1`–`256`): concurrent chunk fetches and prefetched chunks per stream. Both multiply across simultaneous downloads.
 
-```yaml
-telegram:
-  randomize-part-names: true
-  auto-channel-create: true
-  channel-part-limit: 500000
-  channel-name-prefix: teldrive
-```
+<Callout type="info" title="Explicit attachment downloads (?download=1)">
+  Explicit file downloads (`?download=1`, including public-share downloads) bypass the warm client pool and disk cache. They open a fresh client on the least-loaded eligible bot across **all** enabled bots (ignoring `download-bots`), falling back to the owner's user account if no bots are eligible. Previews and media streams follow `download-bots`, `download-client-pool`, and the disk cache.
+</Callout>
 
-See [Storage channels](/using/channels).
+## Bot rotation and failure handling
 
-## Bot rotation
+Teldrive routes each upload or download to the eligible bot with the fewest active connections on the current instance. Ties break using `telegram.bot-rotation-backend`:
 
-```yaml
-telegram:
-  bot-rotation-backend: memory
-```
+- `memory` (default) — single-instance deployments
+- `database` — coordinates tie-breaking across multiple Teldrive instances
 
-Each upload or download goes to the eligible bot with the fewest Telegram connections in use on this instance, so a busy bot is skipped while an idle one is available. When several bots are equally loaded, the rotation backend decides which goes next. Use `memory` for one instance and `database` when multiple instances must coordinate that rotation. Load is tracked per instance.
+How bot errors are handled:
 
-A bot whose token Telegram rejects as revoked or invalid (`ACCESS_TOKEN_EXPIRED`, `ACCESS_TOKEN_INVALID`) is disabled; **Settings → Bots** shows it as Disabled. If the failure happened before any work ran on that bot, the upload or download moves to the next eligible bot, or to your user account if no bots are left. Re-add the bot with a new token from BotFather to turn it back on.
+- **Revoked or invalid tokens** (`ACCESS_TOKEN_EXPIRED`, `ACCESS_TOKEN_INVALID`): the bot is marked **Disabled** in **Settings → Telegram bots**. If the failure happened before work began, the request falls through to the next eligible bot (or your user account). Re-add the bot with a fresh BotFather token to re-enable it.
+- **Transient bot failures** (failed uploads, or download connect/login failures): the bot stays enabled but enters a **30-second cooldown**. Download attempts fail fast on the first connect error rather than looping until `reconnect-timeout`. Errors occurring *after* connection (such as an expired file reference) do not cool down the bot.
+- Cooldowns do not spill past the `download-bots` slice; if all first `N` bots are cooling down, downloads fall back to your user account.
 
-Other failures that point at the bot keep it enabled but skip it for 30 seconds: any failed upload, and a download where the bot could not connect or sign in. A download stops on the bot's first failed connection attempt instead of letting the client keep reconnecting for up to `reconnect-timeout`, so the bot is skipped even when the caller would have given up first. Download errors after the bot is connected, such as an expired file reference, would fail on any bot and do not skip it. A skipped bot is not replaced by one beyond the `download-bots` limit; if all of the first N bots are being skipped, downloads use your user account.
+## Proxy and MTProxy
 
-## Proxy
+Configure **either** a standard HTTP/HTTPS/SOCKS5 proxy **or** an MTProxy (never both; MTProxy `address` and `secret` must be set together):
 
-Standard HTTP/HTTPS/SOCKS5 proxy:
-
-```yaml
+```yaml title="SOCKS5 / HTTP proxy"
 telegram:
   proxy: "socks5://user:password@proxy.example.com:1080"
 ```
 
-MTProxy:
-
-```yaml
+```yaml title="MTProxy"
 telegram:
   mtproxy:
     address: "proxy.example.com:443"
     secret: "YOUR_SECRET"
 ```
 
-Do not configure both. MTProxy address and secret must be set together.
+## Diagnostics and local testing
 
-## Client logging
-
-```yaml
-telegram:
-  client-logging: false
-```
-
-Enable temporarily for low-level Telegram diagnostics.
-
-## Filesystem backend
-
-For development/tests only:
-
-```yaml
-telegram:
-  backend: filesystem
-  local-root: ./var/local-telegram
-```
-
-This stores payloads locally instead of in Telegram.
+- `telegram.client-logging: true` enables low-level `gotd` logs for short debugging sessions.
+- `telegram.backend: filesystem` with `telegram.local-root: ./var/local-telegram` stores payloads on local disk instead of Telegram (development and tests only; skips NTP).

@@ -1,0 +1,35 @@
+---
+title: Architecture
+description: How Teldrive splits state across PostgreSQL, Telegram, the embedded UI, River workers, and local caches.
+---
+
+Teldrive is a single Go binary with the React web UI embedded inside it. A standard deployment runs one Teldrive process alongside PostgreSQL.
+
+```text
+Browser / rclone / API client
+        │ HTTPS (reverse proxy)
+        ▼
+  Teldrive server ─────► Telegram (chunked file payloads)
+        │
+        ▼
+   PostgreSQL (metadata, auth, shares, River jobs, SSE events)
+```
+
+## Components and state boundaries
+
+| Component | What lives there | Recovery requirement |
+| --- | --- | --- |
+| **PostgreSQL** | Users, encrypted Telegram sessions & bot tokens, folder/file catalog, part mappings, shares, upload sessions, River/RiverPro jobs, SSE event log | Must be backed up; required alongside `security.data-key` |
+| **Telegram** | Chunked binary file payloads stored in private channels (when `telegram.backend = remote`) | Deleting channel messages destroys file payloads permanently |
+| **Teldrive server** | HTTP API, embedded React UI, `gotd` Telegram client pool, River workers (`jobs.run-workers`), optional local `varc` download cache & `gimg` image thumbnail cache | Stateless except optional rebuildable disk caches |
+
+## Key boundaries
+
+- **`security.signing-key`** signs Teldrive auth tokens. Rotating it invalidates active sessions.
+- **`security.data-key`** encrypts sensitive rows in PostgreSQL (Telegram user sessions and bot tokens).
+- **`encryption.keys`** (optional, versioned) encrypts file payload bytes before uploading them to Telegram.
+
+## Live updates and background work
+
+- **River / RiverPro workers** run inside the API process by default (`jobs.run-workers: true`) and can be split into dedicated worker processes against the same PostgreSQL database ([Operations](/deployment/operations#multi-instance-deployments)).
+- **Server-Sent Events (SSE)** push live upload and task updates to the UI; reverse proxies must allow long-lived, unbuffered responses.

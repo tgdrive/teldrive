@@ -1,0 +1,90 @@
+---
+title: Production & reverse proxy
+description: Configure Teldrive for internet-facing deployments and terminate HTTPS with Caddy or nginx without breaking cookies, uploads, or SSE.
+---
+
+Keep Teldrive and PostgreSQL on a private network and terminate TLS at a reverse proxy.
+
+## Production baseline
+
+Start from a pinned release tag (`ghcr.io/tgdrive/teldrive:X.Y.Z` or pinned binary/flake commit) and apply these baseline settings:
+
+```yaml title="config.yaml (production baseline)"
+http:
+  address: 127.0.0.1:8080     # use 0.0.0.0:8080 inside containers with host port 127.0.0.1:8080:8080
+  trusted-proxies:
+    - 127.0.0.1               # replace with your proxy's direct IP or container CIDR
+
+security:
+  allowed-users:
+    - your_telegram_username  # empty allows any Telegram user to sign in
+  public-file-content: false  # true exposes any active file by ID without auth
+
+telegram:
+  rate-limit: true
+
+logging:
+  log-level: info
+  log-format: json
+```
+
+- Keep PostgreSQL port `5432` off public interfaces, use a dedicated role/database, and require TLS (`sslmode=verify-full` or `require`) for remote databases.
+- Schedule [automated backups](/deployment/backup-and-restore) and store `security.data-key` and `encryption.keys` separately from database dumps.
+
+## Trusted proxies
+
+Set `http.trusted-proxies` to the exact IP or CIDR of the proxy connecting directly to Teldrive—never `0.0.0.0/0` or `::/0`.
+
+Teldrive honors `X-Forwarded-Proto: https` (required for secure auth cookies) only from trusted peers. For request logging, it reads `X-Forwarded-For` right-to-left skipping trusted hops so clients cannot spoof their IP. If a CDN sits in front of your reverse proxy, trust only the direct proxy peer and have that proxy sanitize incoming forwarding headers.
+
+## Reverse proxy configuration
+
+```text title="Caddy"
+drive.example.com {
+    reverse_proxy 127.0.0.1:8080
+}
+```
+
+```nginx title="nginx"
+server {
+    listen 443 ssl;
+    server_name drive.example.com;
+
+    ssl_certificate     /etc/letsencrypt/live/drive.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/drive.example.com/privkey.pem;
+
+    client_max_body_size 0;
+
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_request_buffering off;
+        proxy_buffering off;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+    }
+}
+```
+
+When running the reverse proxy in a container network, pass the proxy network CIDR in `TELDRIVE_HTTP_TRUSTED_PROXIES`:
+
+```yaml title="Compose"
+services:
+  teldrive:
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      TELDRIVE_HTTP_ADDRESS: 0.0.0.0:8080
+      TELDRIVE_HTTP_TRUSTED_PROXIES: 172.18.0.0/16
+```
+
+## Verify HTTPS
+
+After enabling TLS, confirm:
+
+1. Login and page refresh succeed without cookie errors.
+2. Uploads and downloads complete normally.
+3. Task progress updates live in **Tasks** without refreshing (confirms SSE is not buffered).

@@ -1,0 +1,53 @@
+---
+title: Channels & bots
+description: Manage Telegram storage channels and optional bot accounts for parallel download throughput.
+---
+
+Teldrive stores chunked file parts inside private Telegram channels and tracks part-to-file mappings in PostgreSQL.
+
+## Storage channels
+
+By default, Teldrive automatically creates a new storage channel when the active channel reaches `telegram.channel-part-limit` (default `500000` parts—this counts parts, not logical files).
+
+Open **Settings → Storage channels** to:
+
+- create a new channel;
+- discover or sync existing channels;
+- switch the active channel for new uploads;
+- remove unused channels.
+
+Switching the active channel only affects new file parts; existing files keep pointing to their original channels. A channel cannot be removed while any file still references it.
+
+## Telegram bots
+
+Bots are optional—your own Telegram account handles uploads and downloads out of the box. Add bots when you need extra Telegram client connections and per-account rate-limit budgets.
+
+<Steps>
+<Step>
+### Create bots with `@BotFather`
+
+Create one or more bots in Telegram via **@BotFather** and copy their tokens.
+</Step>
+
+<Step>
+### Register bots in Teldrive
+
+Open **Settings → Telegram bots**, paste one token per line, and select **Add bots**.
+</Step>
+
+<Step>
+### Wait for provisioning
+
+Verification and storage-channel admin invitations run as background jobs. Check **Tasks** if a bot remains disabled. Newly signed-in Telegram accounts may face temporary Telegram restrictions on granting channel admin rights; provisioning jobs retry automatically.
+</Step>
+
+<Step>
+### Enable download bot rotation
+
+Once bots are provisioned and enabled, set `telegram.download-bots` to the number of bots you want streaming/preview downloads to use. See [Telegram configuration](/configuration/telegram#bot-rotation-and-failure-handling) for rotation backends, cooldowns, and attachment download behavior.
+</Step>
+</Steps>
+
+<Callout type="warn" title="Treat bot tokens as secrets">
+  BotFather tokens grant full control of the bot account. Never commit them to Git or expose them in logs.
+</Callout>

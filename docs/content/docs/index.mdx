@@ -1,39 +1,37 @@
 ---
 title: Teldrive
-description: Self-hosted Telegram-backed cloud storage with a web UI, API, and rclone support.
+description: Self-hosted cloud storage backed by Telegram, with an embedded web UI, HTTP API, and native rclone support.
 ---
 
-Teldrive stores metadata in PostgreSQL and file payloads in Telegram.
+Teldrive stores file payloads as chunked messages in private Telegram channels and keeps file metadata, authentication, shares, and background job state in PostgreSQL. The React web UI is embedded in the Go binary, so a complete deployment is just Teldrive and PostgreSQL.
 
 <Cards>
-  <Card title="Install" href="/installation/binary">
-    Linux, Windows, Nix, or containers.
-  </Card>
   <Card title="Quick start" href="/getting-started/quick-start">
-    Run Teldrive with PostgreSQL and the official container image.
+    Generate a Compose file and start Teldrive with PostgreSQL in minutes.
   </Card>
-  <Card title="Production" href="/deployment/production">
-    HTTPS, access control, backups, and upgrades.
+  <Card title="Installation" href="/getting-started/binary">
+    Install via release binary, NixOS / Home Manager, Docker / Podman, or source.
+  </Card>
+  <Card title="Guides" href="/guides/files-and-sharing">
+    Files, sharing, video playback, uploads, storage channels, bots, and rclone.
   </Card>
   <Card title="Configuration" href="/configuration/overview">
-    Files, environment variables, flags, and settings.
+    Config files, environment variables, CLI flags, and the generated reference.
   </Card>
-  <Card title="Using Teldrive" href="/using/files-and-folders">
-    Files, uploads, sharing, channels, bots, and tasks.
-  </Card>
-  <Card title="Rclone" href="/rclone/setup">
-    Configure the native rclone backend.
+  <Card title="Deployment & Ops" href="/deployment/production-and-proxy">
+    Reverse proxies, TLS, backups, v1 migration, health checks, and troubleshooting.
   </Card>
   <Card title="API Reference" href="/api/">
-    OpenAPI-backed Scalar reference.
+    Interactive OpenAPI reference powered by Scalar.
   </Card>
 </Cards>
 
 ## Requirements
 
-- PostgreSQL with persistent storage
-- Telegram account and outbound Telegram access
-- `security.signing-key`
-- `security.data-key`
+- **PostgreSQL** with persistent storage
+- **Telegram account** and outbound Telegram access (built-in public app credentials are included; custom `api_id`/`api_hash` are optional)
+- **`security.signing-key`** (at least 32 characters) and **`security.data-key`** (Base64-encoded 32-byte key)
 
-For internet-facing deployments, use HTTPS and keep PostgreSQL private.
+<Callout type="info">
+  For internet-facing deployments, terminate HTTPS at a reverse proxy, set `http.trusted-proxies`, and keep PostgreSQL on a private network. See [Production & reverse proxy](/deployment/production-and-proxy).
+</Callout>

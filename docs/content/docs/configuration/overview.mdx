@@ -1,17 +1,17 @@
 ---
-title: Configuration overview
-description: Config files, environment variables, and CLI flags.
+title: Overview
+description: Config file discovery, TOML/YAML/env/flag precedence, required values, and validation.
 ---
 
-## Precedence
+Teldrive loads settings in the following order (later sources win):
 
 ```text
-built-in defaults < config file < TELDRIVE_* environment < explicit CLI flags
+built-in defaults < config file < TELDRIVE_* environment variables < CLI flags
 ```
 
-## Config files
+## Config file discovery
 
-Without `--config`, Teldrive checks:
+Without `--config`, Teldrive checks these paths in order:
 
 ```text
 ~/.teldrive/config.toml
@@ -22,78 +22,77 @@ Without `--config`, Teldrive checks:
 ./config.yml
 ```
 
-Explicit path:
+Pass an explicit path with `--config`:
 
 ```bash
 teldrive run --config /etc/teldrive/config.toml
 ```
 
-Supported formats: TOML, YAML, YML.
+In the official container image, `~` is `/home/nonroot`; see [Containers](/getting-started/containers#mount-a-config-file) for mount paths and permissions.
 
-Match the file extension to the example format. Do not paste a YAML example into `config.toml`. For example, these configurations are equivalent:
+## Format and name mapping
 
-`config.toml`:
+Every config key maps predictably across TOML, YAML, environment variables (`TELDRIVE_` + uppercase underscores), and CLI flags (nested keys flattened with hyphens):
 
-```toml
-[telegram]
-upload-threads = 8
-```
-
-`config.yaml`:
-
-```yaml
+```yaml title="config.yaml"
 telegram:
   upload-threads: 8
 ```
 
-Most guides use YAML for brevity. Use a `.yaml` file for those examples, or translate their nested sections to TOML tables as shown above.
-
-In the official Docker/Podman image, `~` is `/home/nonroot`. Mount your host config file read-only at `/home/nonroot/.teldrive/config.toml`; see [Mount a config file](/installation/containers#mount-a-config-file) for examples and permissions.
-
-## Name mapping
-
-```text
-telegram.upload-threads
-TELDRIVE_TELEGRAM_UPLOAD_THREADS
---telegram-upload-threads
+```toml title="config.toml"
+[telegram]
+upload-threads = 8
 ```
 
-Environment names use `TELDRIVE_` + uppercase/underscores. CLI flags flatten nested keys with hyphens.
+```bash title="Environment"
+TELDRIVE_TELEGRAM_UPLOAD_THREADS=8
+```
+
+```bash title="CLI flag"
+teldrive run --telegram-upload-threads 8
+```
+
+Match your file extension (`.toml`, `.yaml`, or `.yml`) to its syntax. Slices in environment variables use comma-separated values (`TELDRIVE_SECURITY_ALLOWED_USERS=alice,bob`), and encryption key maps use `version:key` entries.
 
 ## Required values
 
+Only three settings are required to start Teldrive:
+
 ```yaml
 database:
-  url: postgres://...
+  url: postgres://teldrive:password@127.0.0.1:5432/teldrive?sslmode=disable
 
 security:
-  signing-key: YOUR_SIGNING_KEY
-  data-key: YOUR_DATA_KEY
+  signing-key: YOUR_SIGNING_KEY   # >= 32 characters
+  data-key: YOUR_DATA_KEY         # Base64 encoding of 32 random bytes
 ```
 
-`security.data-key` must decode to exactly 32 bytes. The Quick Start generator creates compatible values.
+## Validate configuration
 
-For a PgDog endpoint, review the [pooling, authentication, and migration considerations](/configuration/database#pgdog) before setting `database.url`.
-
-## Validate
-
-```bash
+```bash title="Binary"
 teldrive check --config /etc/teldrive/config.toml
 ```
 
-Compose:
-
-```bash
+```bash title="Compose"
 docker compose run --rm teldrive check
 ```
 
-## Guides
+## Configuration sections
 
 <Cards>
-  <Card title="Database" href="/configuration/database">PostgreSQL, schema, pool, migrations.</Card>
-  <Card title="Security" href="/configuration/security">Keys, access control, token lifetimes.</Card>
-  <Card title="Telegram" href="/configuration/telegram">Concurrency, channels, proxies, clients.</Card>
-  <Card title="Uploads & events" href="/configuration/uploads-and-events">Uploads, hashing, SSE, workers.</Card>
-  <Card title="Download cache" href="/configuration/download-cache">Built-in varc disk caching, media seeking, and disk limits.</Card>
-  <Card title="Full reference" href="/configuration/reference">Every config key, env var, flag, and default.</Card>
+  <Card title="Database" href="/configuration/database">
+    PostgreSQL URL, schema, connection pool, migrations, TLS, and optional PgDog.
+  </Card>
+  <Card title="Security & encryption" href="/configuration/security-and-encryption">
+    Signing/data keys, allowed users, token TTLs, and versioned file encryption.
+  </Card>
+  <Card title="Telegram" href="/configuration/telegram">
+    Custom app credentials, concurrency, NTP, bot rotation, and proxies.
+  </Card>
+  <Card title="Caching & transfers" href="/configuration/caching-and-transfers">
+    Built-in varc disk cache, uploads, local imports, SSE events, and timeouts.
+  </Card>
+  <Card title="Full reference" href="/configuration/reference">
+    Auto-generated table of every config key, env var, flag, and default.
+  </Card>
 </Cards>

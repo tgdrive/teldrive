@@ -7,10 +7,10 @@ Static documentation site built with Astro and Fumadocs UI.
 From the repository root:
 
 ```bash
-just docs-dev
+direnv exec . just docs-dev
 ```
 
-Or directly:
+Or directly inside `docs/`:
 
 ```bash
 cd docs
@@ -21,20 +21,18 @@ bun run dev
 ## Production build
 
 ```bash
-just docs-build
+direnv exec . just docs-build
 ```
 
-Astro writes the complete static site to `docs/dist/`. It can be served by any static host or CDN; no Node.js or Next.js runtime is required.
+`just docs-build` regenerates `openapi/teldrive.openapi.yaml` and `docs/content/docs/configuration/reference.mdx`, then writes the static site to `docs/dist/`.
 
-## Content
+## Content structure
 
-Documentation lives under `content/docs/` and is organized into:
+Documentation lives under `content/docs/`:
 
-- `getting-started/` — beginner setup and first-run verification;
-- `installation/` — container, binary, and source builds;
-- `configuration/` — security, Telegram, PostgreSQL, uploads, and events;
-- `deployment/` — HTTPS/reverse proxy and production operations;
-- `advanced/` — architecture, encryption, performance, and multi-instance operation;
-- `troubleshooting.mdx` — symptom-driven diagnostics.
+- `getting-started/` — quick start, containers, binary, Nix/NixOS, and building from source
+- `guides/` — files & sharing, video player, uploads & tasks, channels & bots, and rclone
+- `configuration/` — overview, database, security & encryption, Telegram, caching & transfers, and the generated reference
+- `deployment/` — architecture, production & reverse proxy, backups, upgrading & v1 migration, operations, and troubleshooting
 
-The docs are intentionally grounded in the current Teldrive configuration and repository workflows. Update the relevant page when configuration defaults or deployment behavior changes.
+Do not hand-edit `content/docs/configuration/reference.mdx`; regenerate it with `just docs-generate`.

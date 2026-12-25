@@ -1,0 +1,76 @@
+---
+title: Operations
+description: Health check probes, structured and file logging, River/RiverPro job queues, and multi-instance deployments.
+---
+
+## Health checks
+
+Teldrive exposes two unauthenticated HTTP probes:
+
+- **`GET /health/live`** — returns `200` (`{"status":"ok","version":"X.Y.Z"}`) when the HTTP server is responsive. Use for liveness / restart probes.
+- **`GET /health/ready`** — returns `200` when Teldrive and PostgreSQL are ready for traffic, or `503` otherwise. Use for load-balancer routing and readiness probes.
+
+```yaml title="Kubernetes"
+livenessProbe:
+  httpGet:
+    path: /health/live
+    port: 8080
+  periodSeconds: 20
+
+readinessProbe:
+  httpGet:
+    path: /health/ready
+    port: 8080
+  periodSeconds: 10
+```
+
+```bash title="curl"
+curl -fsS http://127.0.0.1:8080/health/live
+curl -fsS http://127.0.0.1:8080/health/ready
+```
+
+The official container image is distroless (no shell, `curl`, or `wget`), so use orchestrator-native HTTP probes or an external monitor.
+
+## Logging
+
+Console output is always enabled (`logging.log-level`, `logging.log-format: text | json`). Prefer journald or container log drivers where available.
+
+To also append logs to a file (without terminal color codes), set `logging.log-file` or `TELDRIVE_LOGGING_LOG_FILE`:
+
+```toml title="config.toml"
+[logging]
+log-level = "info"
+log-format = "json"
+log-file = "/var/log/teldrive/teldrive.log"
+```
+
+```yaml title="Compose"
+services:
+  teldrive:
+    environment:
+      TELDRIVE_LOGGING_LOG_FILE: /var/log/teldrive/teldrive.log
+    volumes:
+      - /srv/teldrive/logs:/var/log/teldrive
+```
+
+- Create the parent directory beforehand owned by the service user (`teldrive` on host, or UID/GID `65532:65532` for containers, mode `0700`). Startup fails if the parent directory is missing or unwritable.
+- New files are created with mode `0600` and appended on startup. Teldrive does not rotate log files—if you rename the file during rotation, restart Teldrive to reopen the path.
+
+## Jobs and queues
+
+River/RiverPro workers run inside the Teldrive process by default (`jobs.run-workers: true`). At least one process sharing PostgreSQL must run workers.
+
+- **Queue controls:** Pause or resume queues during maintenance; paused queues hold jobs until resumed. See the [API Reference](/api/) for queue, job, and periodic-job endpoints.
+- **Bot health check (periodic job):** Runs every 12 hours across all users (configurable or pausable under **Settings → Periodic jobs**). It disables bots whose tokens Telegram explicitly rejects as revoked or banned, while leaving bots enabled on transient network/rate-limit errors. Checks reuse saved sessions and only re-authenticate with the token when needed. Disabled bots are not auto-reactivated—repair them via **Provision all bots** or replace their token.
+
+## Multi-instance deployments
+
+Most installations run fine on a single Teldrive process. When scaling to multiple instances behind a load balancer:
+
+1. **Share core config identically** across every node: PostgreSQL URL & schema, `security.signing-key`, `security.data-key`, `encryption.keys` (plus active version), and Telegram app credentials.
+2. **Split API and worker roles (optional):** Set `jobs.run-workers: false` on API-only nodes and `jobs.run-workers: true` on dedicated worker node(s).
+3. **Budget PostgreSQL connections:** Lower `database.max-connections` per process so the aggregate across all nodes stays within PostgreSQL's limit.
+4. **Coordinate bot rotation:** Switch `telegram.bot-rotation-backend` from `memory` to `database`.
+5. **Keep disk caches per-process:** Never share a writable `cache.disk.directory` or `cache.images.directory` across replicas.
+6. **Roll out encryption keys in two steps:** Deploy the new key version to every node first, verify startup, then switch `encryption.active-key-version` everywhere.
+7. **SSE:** `events.max-connections-per-user` applies per API instance; ensure the load balancer supports long-lived SSE streams on every backend.

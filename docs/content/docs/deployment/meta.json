@@ -1,4 +1,4 @@
 {
-  "title": "Deployment",
-  "pages": ["reverse-proxy", "production", "backup-and-restore", "upgrading", "v1-migration"]
+  "title": "Deployment & Ops",
+  "pages": ["architecture", "production-and-proxy", "backup-and-restore", "upgrading-and-migration", "operations", "troubleshooting"]
 }

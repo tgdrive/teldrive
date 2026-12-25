@@ -7,6 +7,8 @@ import { RootProvider } from 'fumadocs-ui/provider/astro';
 import type { AstroProviderProps } from 'fumadocs-core/framework/astro';
 import SearchDialog from './search';
 
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+
 export function Docs({
   tree,
   children,
@@ -33,14 +35,21 @@ export function Docs({
         githubUrl="https://github.com/tgdrive/teldrive"
         themeSwitch={{ enabled: true }}
         nav={{
-          title: 'Teldrive',
+          title: (
+            <span className="inline-flex items-center gap-2 font-semibold tracking-tight">
+              <img src={`${base}/favicon.svg`} alt="" width={20} height={20} className="size-5 rounded-sm" />
+              <span>Teldrive</span>
+            </span>
+          ),
           url: import.meta.env.BASE_URL,
         }}
         sidebar={{
-          defaultOpenLevel: 0,
+          defaultOpenLevel: 1,
         }}
       >
-        <DocsPage {...page}>{children}</DocsPage>
+        <DocsPage breadcrumb={{ enabled: true }} {...page}>
+          {children}
+        </DocsPage>
       </DocsLayout>
     </RootProvider>
   );

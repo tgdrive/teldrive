@@ -1,0 +1,60 @@
+---
+title: Upgrading & v1 migration
+description: Upgrade Teldrive safely with database backups and rollbacks, or migrate a legacy Teldrive v1 PostgreSQL database to v2.
+---
+
+Both `teldrive run` and `teldrive check` can apply Teldrive, River, and RiverPro database migrations on startup. Always back up PostgreSQL **before** running a new version.
+
+## Standard upgrades
+
+1. Read the release notes and record your current version.
+2. [Back up PostgreSQL](/deployment/backup-and-restore) and confirm you have `security.data-key` and `encryption.keys`.
+3. Update the pinned image tag or side-by-side binary, run `check`, and restart:
+
+```bash title="Compose"
+docker compose pull teldrive
+docker compose run --rm teldrive check
+docker compose up -d teldrive
+docker compose logs --tail=250 teldrive
+```
+
+```bash title="Binary"
+/usr/local/lib/teldrive/teldrive-X.Y.Z check --config /etc/teldrive/config.toml
+# Swap symlink or ExecStart, then restart the service
+sudo systemctl restart teldrive
+```
+
+4. Smoke-test `/health/live`, `/health/ready`, login, file listing, upload/download, tasks, and shares/rclone if used.
+
+### Rollback
+
+An older binary may not work against a migrated schema. To roll back cleanly: stop the new version, restore the pre-upgrade PostgreSQL backup, restore the previous image/binary and config, and run `teldrive check` before serving traffic.
+
+## Migrating from Teldrive v1
+
+Teldrive v2 automatically detects a v1 database by the legacy `public.goose_db_version` table when `database.auto-migrate-legacy: true` (the default). Set `auto-migrate-legacy: false` if you want v1 detection to fail startup instead.
+
+### Prerequisites
+
+- Stop v1 writes and take a full PostgreSQL backup.
+- Point v2 at the same PostgreSQL database with final schema `teldrive` and a stable `security.data-key`.
+- Ensure the PostgreSQL user can create and rename schemas.
+
+### How migration works
+
+The migrator acquires an advisory lock, converts data into `teldrive_v2_staging_<timestamp>`, validates it, swaps it into `teldrive`, and preserves the original schema as `teldrive_legacy_backup_<timestamp>`.
+
+- **Missing timestamps:** Older v1 schemas lacking timestamp columns fall back to sibling timestamps or the migration transaction time without altering legacy tables. If user creation times are absent, verify the assigned initial owner afterward.
+- **Legacy bots:** Bots with a zero ID recover their ID from the numeric prefix of their BotFather token (`bot_id:secret`), and tokens are re-encrypted with your v2 `security.data-key`. Bots stay enabled, but channel admin permissions are not reconfigured automatically—after signing in, open **Settings → Telegram bots** and click **Provision** on each bot (retries hourly for up to 48 hours if Telegram temporarily restricts fresh logins).
+
+### Run and verify
+
+```bash title="Binary"
+teldrive check --config /etc/teldrive/config.toml
+```
+
+```bash title="Compose"
+docker compose run --rm teldrive check
+```
+
+Look for `database.legacy_migration.completed` and the migrated row counts in the logs. Start v2 and verify users, channels, bots, folders, and downloads before dropping `teldrive_legacy_backup_*`.

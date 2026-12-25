@@ -8,10 +8,10 @@ Telegram-backed file storage with a web interface, an HTTP API, and rclone integ
 
 Teldrive requires PostgreSQL and a Telegram account. Choose a deployment method:
 
-- [Linux and Windows binaries](https://tgdrive.github.io/teldrive/installation/binary)
-- [Nix, NixOS, and Home Manager](https://tgdrive.github.io/teldrive/installation/nix)
-- [Docker or Podman](https://tgdrive.github.io/teldrive/getting-started/quick-start)
-- [Build from source](https://tgdrive.github.io/teldrive/installation/from-source)
+- [Docker or Podman (Quick start)](https://tgdrive.github.io/teldrive/getting-started/quick-start)
+- [Linux, macOS, and Windows binaries](https://tgdrive.github.io/teldrive/getting-started/binary)
+- [Nix, NixOS, and Home Manager](https://tgdrive.github.io/teldrive/getting-started/nix)
+- [Build from source](https://tgdrive.github.io/teldrive/getting-started/from-source)
 
 See the [documentation](https://tgdrive.github.io/teldrive/) for configuration, upgrades, and operations.
 
@@ -32,7 +32,7 @@ If you find Teldrive useful, consider a [PayPal donation](https://paypal.me/redu
 <a href="https://www.star-history.com/#tgdrive/teldrive&Date">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=tgdrive/teldrive&type=Date&theme=dark" />
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=tgdrive/teldrive&type=Date" />
-    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=tgdrive/teldrive&type=Date" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=tgdrive/teldrive&type=Date&theme=light" />
+    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=tgdrive/teldrive&type=Date&theme=light" />
   </picture>
 </a>

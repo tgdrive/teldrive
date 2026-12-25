@@ -1,0 +1,98 @@
+---
+title: Security & encryption
+description: Configure authentication keys, login allowlists, token lifetimes, and versioned file-content encryption.
+---
+
+Teldrive separates **database/auth secrets** (`security.*`) from **optional file-payload encryption** (`encryption.*`).
+
+## Authentication and database keys
+
+```yaml
+security:
+  signing-key: "..."   # signs JWT/auth tokens (>= 32 chars)
+  data-key: "..."      # encrypts stored Telegram sessions & bot tokens (Base64, 32 bytes)
+  issuer: teldrive-v2
+  allowed-users: []
+```
+
+Generate fresh keys for a new installation:
+
+```bash
+# signing-key
+openssl rand -hex 32
+
+# data-key (Base64-encoded 32 bytes)
+openssl rand -base64 32
+```
+
+<Callout type="warn" title="Never lose or overwrite security.data-key">
+  Changing `security.signing-key` logs out active sessions. Changing or losing `security.data-key` makes encrypted Telegram credentials and bot tokens in PostgreSQL unreadable. Back up `data-key` separately from your PostgreSQL dumps.
+</Callout>
+
+## Restricting login (`allowed-users`)
+
+An empty `security.allowed-users` list permits any Telegram account that completes login. For private instances, restrict access to specific usernames (case-insensitive, with or without `@`):
+
+```yaml title="YAML"
+security:
+  allowed-users:
+    - alice
+    - bob
+```
+
+```bash title="Environment"
+TELDRIVE_SECURITY_ALLOWED_USERS=alice,bob
+```
+
+Token lifetimes (`access-token-ttl`, `refresh-token-ttl`, `login-flow-ttl`) and `public-file-content` are documented in the [configuration reference](/configuration/reference#security).
+
+## File-content encryption
+
+Optional server-managed encryption encrypts file payloads before uploading them to Telegram. Key versions are recorded per file part so older files stay readable across rotations.
+
+### Enable encryption keys
+
+```yaml title="YAML"
+encryption:
+  active-key-version: 1
+  keys:
+    1: "YOUR_BASE64_SECRET"
+```
+
+```bash title="Environment"
+TELDRIVE_ENCRYPTION_ACTIVE_KEY_VERSION=1
+TELDRIVE_ENCRYPTION_KEYS='1:YOUR_BASE64_SECRET'
+```
+
+Generate a 256-bit secret with `openssl rand -base64 32`.
+
+### Enforce encryption server-wide
+
+Configuring `encryption.keys` makes encryption available, while clients and users still choose whether to encrypt each upload. To force encryption on **all** new uploads (browser, API, rclone, and background imports):
+
+```yaml
+uploads:
+  encryption-required: true
+```
+
+- Requires an active encryption key to be configured; otherwise startup fails.
+- Silently encrypts new uploads even if a client omits or disables the encryption flag.
+- Does not re-encrypt existing files or alter in-progress browser/API upload sessions (background imports only resume sessions matching the effective encryption mode).
+
+### Rotate keys safely
+
+Add the new key version alongside the old one before switching `active-key-version`:
+
+```yaml
+encryption:
+  active-key-version: 2
+  keys:
+    1: "OLD_KEY"
+    2: "NEW_KEY"
+```
+
+1. Run `teldrive check` and restart Teldrive (on multi-instance setups, distribute the new key to every node before switching `active-key-version`).
+2. Test both a new encrypted upload and downloading an older encrypted file.
+3. **Keep old key versions configured** as long as any file still references them.
+
+Startup rejects invalid encryption configs (non-zero keys with `active-key-version: 0`, missing active version, non-positive version IDs, empty key values, or `uploads.encryption-required: true` without an active key).

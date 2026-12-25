@@ -1,4 +1,4 @@
 {
-  "title": "Getting Started",
-  "pages": ["quick-start", "first-login"]
+  "title": "Get Started",
+  "pages": ["quick-start", "containers", "binary", "nix", "from-source"]
 }

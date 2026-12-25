@@ -49,12 +49,12 @@ const toc: TOCItemType[] = headings.map((heading) => ({
     page={{ toc, footer: { items: neighbours } }}
     client:load
   >
-    <h1 class="font-semibold text-3xl">{page.data.title}</h1>
-    <p class="text-lg text-fd-muted-foreground mb-8">{page.data.description}</p>
+    <h1 class="font-semibold text-3xl tracking-tight">{page.data.title}</h1>
+    <p class="text-base text-fd-muted-foreground mb-8 leading-relaxed">{page.data.description}</p>
     <div class="prose flex-1">
       <Content components={mdxComponents} />
     </div>
-    <div class="mt-10 border-t pt-6 text-sm text-fd-muted-foreground">
+    <div class="mt-12 border-t pt-6 text-sm text-fd-muted-foreground">
       <a class="hover:text-fd-foreground hover:underline" href={editUrl}>Edit this page on GitHub</a>
     </div>
   </Docs>

@@ -3,13 +3,9 @@
   "pages": [
     "index",
     "getting-started",
-    "installation",
-    "using",
-    "rclone",
+    "guides",
     "configuration",
     "deployment",
-    "operations",
-    "advanced",
     "[API Reference](/api/)"
   ]
 }

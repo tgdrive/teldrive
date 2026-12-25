@@ -1,0 +1,49 @@
+---
+title: Build from source
+description: Build, run, and validate Teldrive directly from the Git repository.
+---
+
+## Requirements
+
+- Go 1.26+
+- Bun
+- Just
+- Git
+- PostgreSQL (for running the server)
+- Podman (or Docker) for PostgreSQL-backed integration tests
+
+If you use Nix and direnv, the repository's `flake.nix` and `.envrc` provide the pinned toolchain automatically.
+
+## Build
+
+```bash
+git clone https://github.com/tgdrive/teldrive.git
+cd teldrive
+just install-tools
+just build
+./bin/teldrive version
+```
+
+`just build` generates the UI API client, compiles the Vite/React frontend, and embeds `ui/dist` into the Go binary.
+
+## Common workflows
+
+| Command | What it does |
+| --- | --- |
+| `just dev` | Runs the Go backend and Vite dev server together (loads root `.env`). |
+| `just test-unit` | Runs backend unit tests (`go test ./...`). |
+| `just ui-check` | Builds, lints, typechecks, and tests the web UI. |
+| `just check` | Full verification: codegen, lint, UI checks, docs build, unit tests, and PostgreSQL integration tests. |
+| `just image` | Builds a local container image with Podman. |
+
+## Code generation
+
+Do not hand-edit generated OpenAPI specs, Go handlers, SQLC packages, Nix option maps, or the config reference page. Regenerate from their sources of truth instead:
+
+```bash
+just generate-api   # TypeSpec (typespec/) -> OpenAPI + ogen handlers
+just generate-ui    # OpenAPI -> ui/src/api/schema.ts
+just generate-db    # db/queries/ -> internal/db/sqlcgen/
+just docs-generate  # internal/config -> docs/content/docs/configuration/reference.mdx
+just generate       # All of the above + Nix modules + go mod tidy
+```

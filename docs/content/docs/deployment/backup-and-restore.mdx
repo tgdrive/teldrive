@@ -1,42 +1,26 @@
 ---
-title: Backup and restore
-description: Back up PostgreSQL with pg_dumpall and restic over any rclone remote.
+title: Backup & restore
+description: Back up PostgreSQL with pg_dumpall and restic over any rclone remote, and verify full disaster recovery.
 ---
 
-Back up PostgreSQL plus the Teldrive keys required to decrypt protected data.
+A complete recovery set requires **both** a PostgreSQL backup and the Teldrive keys needed to decrypt stored sessions and files:
 
-## Recovery set
+- PostgreSQL dump (`pg_dumpall`)
+- `security.data-key` and `security.signing-key`
+- Every `encryption.keys` version still referenced by files
+- Deployment configuration, restic repository password, and rclone credentials
 
-Keep:
+<Callout type="warn" title="Separate keys from database backups">
+  Store `security.data-key`, `encryption.keys`, and your restic password outside the database backup repository. Note that PostgreSQL stores metadata only—a database backup cannot recover file payloads deleted directly from Telegram.
+</Callout>
 
-- PostgreSQL backup
-- `security.data-key`
-- `security.signing-key`
-- every `encryption.keys` version still in use
-- deployment configuration
-- restic repository password and rclone credentials
+## Automated backups with `pg_dumpall` + restic
 
-Keep Teldrive decryption keys separate from the database backup.
+Piping `pg_dumpall` (which includes databases, roles, and grants) into `restic` over an rclone remote (`rclone:<remote>:<path>`) gives encrypted, deduplicated off-site backups.
 
-## Recommended backup
-
-Use `pg_dumpall` piped directly into restic. Restic can store the encrypted repository through any rclone remote:
-
-```text
-rclone:<remote>:<path>
-```
-
-Example:
-
-```text
-rclone:backup:teldrive/postgres
-```
-
-`pg_dumpall` includes all databases plus cluster-wide objects such as roles and grants.
-
-## Configure restic
-
-Create root-only files:
+<Steps>
+<Step>
+### Configure root-only credentials and initialize restic
 
 ```bash
 sudo install -d -m 0700 /etc/teldrive-backup
@@ -47,7 +31,7 @@ openssl rand -base64 32 | sudo tee /etc/teldrive-backup/restic-password >/dev/nu
 sudo chmod 0600 /etc/teldrive-backup/restic-password
 ```
 
-Create `/etc/teldrive-backup/backup.env`:
+Create `/etc/teldrive-backup/backup.env` (`chmod 0600`):
 
 ```ini
 RESTIC_REPOSITORY=rclone:backup:teldrive/postgres
@@ -56,20 +40,21 @@ RCLONE_CONFIG=/etc/teldrive-backup/rclone.conf
 RESTIC_CACHE_DIR=/var/cache/teldrive-backup
 ```
 
+Initialize the repository:
+
 ```bash
-sudo chmod 0600 /etc/teldrive-backup/backup.env
 sudo env \
   RESTIC_REPOSITORY='rclone:backup:teldrive/postgres' \
   RESTIC_PASSWORD_FILE=/etc/teldrive-backup/restic-password \
   RCLONE_CONFIG=/etc/teldrive-backup/rclone.conf \
   restic init
 ```
+</Step>
 
-Back up the restic password separately. Without it, the repository cannot be restored.
+<Step>
+### Create the systemd service and daily timer
 
-## systemd service
-
-For the Quick Start Docker Compose deployment, create `/etc/systemd/system/teldrive-backup.service`:
+`/etc/systemd/system/teldrive-backup.service` (adjust `/opt/teldrive/compose.yaml` or swap `docker compose` for `podman compose` / host `pg_dumpall` with `PGPASSFILE`):
 
 ```ini
 [Unit]
@@ -100,15 +85,7 @@ LockPersonality=true
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 ```
 
-Change `/opt/teldrive/compose.yaml` to your actual Compose path.
-
-For Podman, replace the Docker command with the equivalent `podman compose` command.
-
-For host PostgreSQL, use `pg_dumpall` directly and authenticate with a protected `PGPASSFILE`/`.pgpass` instead of embedding the password in the unit.
-
-## systemd timer
-
-Create `/etc/systemd/system/teldrive-backup.timer`:
+`/etc/systemd/system/teldrive-backup.timer`:
 
 ```ini
 [Unit]
@@ -123,50 +100,42 @@ RandomizedDelaySec=15m
 WantedBy=timers.target
 ```
 
-Enable and test:
+Enable and run a test backup:
 
 ```bash
 sudo systemctl daemon-reload
 sudo systemctl enable --now teldrive-backup.timer
 sudo systemctl start teldrive-backup.service
-sudo systemctl status teldrive-backup.service
-```
-
-Logs:
-
-```bash
 sudo journalctl -u teldrive-backup.service
 ```
+</Step>
 
-## Verify backups
-
-The commands below need the same environment as the backup service. Because the credential files are root-only, open a root shell and load the environment before running restic:
+<Step>
+### Verify snapshots
 
 ```bash
 sudo -i
-set -a
-. /etc/teldrive-backup/backup.env
-set +a
-```
-
-Use a trusted, administrator-owned `backup.env`: sourcing it executes shell commands. The simple assignments shown above work with both the shell and systemd's `EnvironmentFile`.
-
-```bash
+set -a && . /etc/teldrive-backup/backup.env && set +a
 restic snapshots --tag teldrive-postgres
 restic check
+exit
 ```
-
-Run `exit` when finished. Periodically perform a real restore into an isolated PostgreSQL instance.
+</Step>
+</Steps>
 
 ## Restore
 
-Stop Teldrive before restoring. The backup contains `--clean` statements that replace database objects; never test a restore against a live production database.
+<Callout type="warn" title="Stop Teldrive first">
+  The dump includes `--clean` statements that drop and recreate database objects. Never test a restore against a live production database.
+</Callout>
+
+1. Stop Teldrive:
 
 ```bash
 docker compose -f /opt/teldrive/compose.yaml stop teldrive
 ```
 
-In a root shell with the backup environment loaded as shown above, extract the latest Teldrive snapshot into a private directory:
+2. In a root shell with `/etc/teldrive-backup/backup.env` sourced, dump the snapshot to a private directory:
 
 ```bash
 install -d -m 0700 /root/teldrive-restore
@@ -175,28 +144,20 @@ umask 077
 restic dump --tag teldrive-postgres latest teldrive-postgres.sql > teldrive-postgres.sql
 ```
 
-The SQL dump is unencrypted and may contain credentials. Keep it private and remove it after recovery is verified.
-
-`pg_dumpall` produces plain SQL, so restore with `psql`, not `pg_restore`:
+3. Restore plain SQL with `psql` (not `pg_restore`):
 
 ```bash
 docker compose -f /opt/teldrive/compose.yaml exec -T postgres \
   psql -X -U teldrive -d postgres < teldrive-postgres.sql
 ```
 
-Then restore the same `security.data-key`, signing key, content-encryption keys, and deployment configuration before starting Teldrive.
-
-Validate:
+4. Ensure the original `security.data-key`, `security.signing-key`, and `encryption.keys` are in place, validate, and restart:
 
 ```bash
 docker compose -f /opt/teldrive/compose.yaml run --rm teldrive check
 docker compose -f /opt/teldrive/compose.yaml up -d teldrive
 ```
 
-Verify login, listing, upload, download, channels, bots, shares, and encrypted files if used.
+5. Delete `/root/teldrive-restore/teldrive-postgres.sql` once login, uploads, downloads, shares, and encrypted files are verified.
 
-## Important
-
-PostgreSQL contains Teldrive metadata, not the Telegram file payload itself. A database backup cannot recover payloads independently deleted from Telegram.
-
-For installations requiring point-in-time recovery, add PostgreSQL physical/WAL backups; `pg_dumpall` is the logical disaster-recovery layer.
+For point-in-time recovery (PITR), layer PostgreSQL WAL archiving alongside logical `pg_dumpall` backups.

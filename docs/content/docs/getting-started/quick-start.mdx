@@ -1,75 +1,58 @@
 ---
 title: Quick start
-description: Run Teldrive with PostgreSQL and the official container image.
+description: Start Teldrive with PostgreSQL using Docker or Podman Compose, then verify login and persistence.
 ---
 
 import SetupGenerator from '../../../src/components/setup-generator';
 
-Requires Docker or Podman and a Telegram account.
+Requires Docker or Podman and a Telegram account. Built-in public Telegram app credentials are included, so no custom `api_id` or `api_hash` is needed.
 
-## 1. Create a directory
+<Steps>
+<Step>
+### Create a directory and generate configuration
 
 ```bash
-mkdir -p ~/teldrive
-cd ~/teldrive
+mkdir -p ~/teldrive && cd ~/teldrive
 ```
 
-## 2. Generate `compose.yaml`
-
-Teldrive includes public Telegram application credentials; no `api_id` or `api_hash` is required.
+Use the generator below to create random secrets and a ready-to-run `compose.yaml` (it can also output `.env`, `YAML`, or CLI flags for non-Compose installs, with optional file-content encryption):
 
 <SetupGenerator client:load />
 
-Copy the **Compose** output to `compose.yaml`.
+Save the **Compose** tab as `compose.yaml`.
 
-Back up `security.data-key` and every content-encryption key. Losing them can make protected data unrecoverable.
+<Callout type="warn" title="Save your generated keys">
+  Keep a copy of `TELDRIVE_SECURITY_DATA_KEY` (and `TELDRIVE_ENCRYPTION_KEYS` if enabled) outside the database—losing them makes encrypted sessions or files unrecoverable. See [Security & encryption](/configuration/security-and-encryption).
+</Callout>
+</Step>
 
-## 3. Start Teldrive
+<Step>
+### Validate and start
 
-Docker:
-
-```bash
+```bash title="Docker Compose (for Podman, replace docker with podman)"
+docker compose run --rm teldrive check
 docker compose up -d
 docker compose logs -f teldrive
 ```
 
-Podman:
+`teldrive check` waits for PostgreSQL, validates configuration, and applies required schema migrations before exiting.
+</Step>
+
+<Step>
+### Sign in and verify persistence
+
+Open `http://127.0.0.1:8080` and sign in with your Telegram account.
+
+1. Create a folder, upload a small file, and download it back.
+2. Restart both services to confirm persistence:
 
 ```bash
-podman compose up -d
-podman compose logs -f teldrive
+docker compose restart teldrive
+docker compose restart postgres
 ```
 
-Teldrive applies required database migrations during startup.
+Reload the UI after PostgreSQL is healthy and confirm your session and files remain intact.
+</Step>
+</Steps>
 
-## 4. Open the UI
-
-```text
-http://127.0.0.1:8080
-```
-
-The generated Compose file only publishes Teldrive on host loopback. Use a reverse proxy with HTTPS for remote access.
-
-Follow [First login and verification](/getting-started/first-login) to test storage and persistence.
-
-## 5. Validate configuration
-
-```bash
-docker compose run --rm teldrive check
-```
-
-`check` validates configuration, database access, and required initialization without keeping the server running.
-
-## Next
-
-<Cards>
-  <Card title="Production" href="/deployment/production">
-    HTTPS, backups, access control, and upgrades.
-  </Card>
-  <Card title="Configuration" href="/configuration/overview">
-    Config files, environment variables, flags, and all settings.
-  </Card>
-  <Card title="First login" href="/getting-started/first-login">
-    Verify storage and the initial user workflow.
-  </Card>
-</Cards>
+The generated Compose file publishes Teldrive on `127.0.0.1:8080` only. Before exposing it on the internet, put it behind HTTPS and restrict login in [Production & reverse proxy](/deployment/production-and-proxy).

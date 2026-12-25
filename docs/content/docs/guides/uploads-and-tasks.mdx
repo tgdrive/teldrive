@@ -1,0 +1,29 @@
+---
+title: Uploads & tasks
+description: Upload from the browser, run server-side background imports, and manage River background jobs.
+---
+
+## Browser uploads
+
+Use **Files → Upload** or drag files/folders into the browser.
+
+- **Resumable sessions:** Interrupted uploads can resume while their upload session is valid (configured via `uploads.session-ttl`, default `168h`).
+- **Integrity hashing:** Teldrive computes BLAKE3 hashes by default (`uploads.hashing-enabled`).
+
+## Background imports
+
+Choose **Upload → Background upload** to import files already readable by the Teldrive server (or from URLs). Server-side local imports are disabled until you allow explicit directories via `uploads.local-import-roots` — see [Caching & transfers](/configuration/caching-and-transfers#uploads-and-local-imports).
+
+## Per-account upload defaults
+
+Configure defaults for encryption, name-conflict handling, concurrent browser uploads, and preferred part size in **Settings → Uploads**. Preferences are stored on your account and follow you across devices. Background imports inherit your encryption default unless overridden per import (or enforced server-wide via `uploads.encryption-required`).
+
+## Tasks and periodic jobs
+
+Background imports, bot verification, and channel maintenance run as River/RiverPro jobs stored in PostgreSQL and are visible on the **Tasks** page.
+
+- **Inspect & retry:** Jobs can be `queued`, `running`, `completed`, `failed`, `cancelled`, or scheduled for retry. Inspect the error detail on failed jobs before retrying.
+- **Cancel:** Cancelling stops remaining work where supported; it does not roll back side effects already committed to Telegram.
+- **Periodic jobs:** Create, pause, resume, reset, or delete recurring schedules under **Settings → Periodic jobs**.
+
+For worker deployment, queue pausing, and the built-in bot health check schedule, see [Operations](/deployment/operations#jobs-and-queues).
