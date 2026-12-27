@@ -1079,7 +1079,7 @@ WITH RECURSIVE tree AS (
     SELECT child.id, child.user_id, child.parent_id, child.name, child.kind, child.mime_type, child.size, child.hash_algorithm, child.hash_value, child.encryption, child.encryption_key_version, child.status, child.mod_time, child.generation, child.created_at, child.updated_at, child.deleted_at, tree.depth + 1
     FROM /* TEMPLATE: schema */files child
     JOIN tree ON child.parent_id = tree.id
-    WHERE child.user_id = $2
+    WHERE child.user_id = $2 AND child.status = 'active'
 )
 SELECT id, user_id, parent_id, name, kind, mime_type, size,
        hash_algorithm, hash_value, encryption, encryption_key_version, status,

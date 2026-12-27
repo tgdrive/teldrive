@@ -637,7 +637,7 @@ WITH RECURSIVE tree AS (
     SELECT child.*, tree.depth + 1
     FROM /* TEMPLATE: schema */files child
     JOIN tree ON child.parent_id = tree.id
-    WHERE child.user_id = sqlc.arg(user_id)
+    WHERE child.user_id = sqlc.arg(user_id) AND child.status = 'active'
 )
 SELECT id, user_id, parent_id, name, kind, mime_type, size,
        hash_algorithm, hash_value, encryption, encryption_key_version, status,
