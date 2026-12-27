@@ -140,9 +140,6 @@ func (s *Service) Copy(ctx context.Context, in CopyInput) (*sqlcgen.File, error)
 		if node.File.Kind != sqlcgen.FileKindFile {
 			continue
 		}
-		if node.File.Status != sqlcgen.FileStatusActive {
-			return nil, catalog.ErrNotAFile
-		}
 		oldID, _ := dbtypes.GoogleUUID(node.File.ID)
 		sourceFileIDs = append(sourceFileIDs, oldID)
 	}
