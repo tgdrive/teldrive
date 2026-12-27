@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/gotd/td/bin"
+	"github.com/gotd/td/telegram"
 	"github.com/gotd/td/tg"
 	"github.com/gotd/td/tgerr"
 )
@@ -356,4 +357,63 @@ func (i *droppedConnectionThenSuccessDownloadInvoker) Invoke(_ context.Context, 
 	box := output.(*tg.UploadFileBox)
 	box.File = &tg.UploadFile{Bytes: make([]byte, request.Limit)}
 	return nil
+}
+
+func TestTelegramRangeReaderHedgesStalledHeadOfLineChunk(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	var chunk0Calls atomic.Int32
+	slowTarget := tg.NewClient(telegram.InvokeFunc(func(callCtx context.Context, input bin.Encoder, output bin.Decoder) error {
+		req := input.(*tg.UploadGetFileRequest)
+		if req.Offset == 0 {
+			chunk0Calls.Add(1)
+			// Stall until canceled by the winning hedged request.
+			<-callCtx.Done()
+			return callCtx.Err()
+		}
+		box := output.(*tg.UploadFileBox)
+		box.File = &tg.UploadFile{Bytes: make([]byte, req.Limit)}
+		return nil
+	}))
+	fastTarget := tg.NewClient(telegram.InvokeFunc(func(_ context.Context, input bin.Encoder, output bin.Decoder) error {
+		req := input.(*tg.UploadGetFileRequest)
+		if req.Offset == 0 {
+			chunk0Calls.Add(1)
+		}
+		box := output.(*tg.UploadFileBox)
+		box.File = &tg.UploadFile{Bytes: make([]byte, req.Limit)}
+		return nil
+	}))
+
+	reader := newTelegramRangeReader(ctx, cancel, 8, 2)
+	reader.timeout = 2 * time.Second
+	reader.hedgeDelay = 25 * time.Millisecond
+
+	loc := &tg.InputDocumentFileLocation{ID: 1}
+	targets := []*rangeDownloadTarget{
+		{api: slowTarget, location: loc},
+		{api: fastTarget, location: loc},
+	}
+
+	done := make(chan error, 1)
+	go func() {
+		err := reader.fillTargets(ctx, targets, 0, 2*telegramReadChunk)
+		reader.finish(err)
+		done <- err
+	}()
+
+	data, err := io.ReadAll(reader)
+	if err != nil {
+		t.Fatalf("ReadAll: %v", err)
+	}
+	if len(data) != 2*telegramReadChunk {
+		t.Fatalf("len(data) = %d, want %d", len(data), 2*telegramReadChunk)
+	}
+	if err := <-done; err != nil {
+		t.Fatalf("fillTargets: %v", err)
+	}
+	if chunk0Calls.Load() < 2 {
+		t.Fatalf("expected hedged retry on chunk 0, got %d calls", chunk0Calls.Load())
+	}
 }

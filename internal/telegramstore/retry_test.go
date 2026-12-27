@@ -215,3 +215,22 @@ func TestRetryDeadlineErrorReadsAsTheTelegramError(t *testing.T) {
 		t.Fatalf("cancel = %v, want the plain cancel", got)
 	}
 }
+
+func TestRetryMiddlewareSkipsWhenContextOptedOut(t *testing.T) {
+	middleware, err := newRetryMiddleware(5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var calls int
+	invoke := middleware.Handle(telegram.InvokeFunc(func(context.Context, bin.Encoder, bin.Decoder) error {
+		calls++
+		return tgerr.New(-503, "Timeout")
+	}))
+	err = invoke(withSkipRetryMiddleware(context.Background()), &tg.UploadGetFileRequest{}, &tg.UploadFileBox{})
+	if err == nil {
+		t.Fatal("expected timeout error")
+	}
+	if calls != 1 {
+		t.Fatalf("calls = %d, want 1 when skip-retry context is set", calls)
+	}
+}

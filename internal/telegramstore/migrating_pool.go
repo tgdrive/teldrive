@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 
 	"github.com/gotd/td/bin"
@@ -108,17 +109,56 @@ func (p *migratingPool) Invoke(ctx context.Context, input bin.Encoder, output bi
 	return p.invokeSub(ctx, rpcErr.Argument, input, output)
 }
 
+func isFatalPoolError(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, errMigratingPoolClosed) {
+		return true
+	}
+	msg := strings.ToLower(err.Error())
+	for _, fragment := range []string{
+		"engine was closed",
+		"connection dead",
+		"no workers running",
+		"memory limit exit",
+	} {
+		if strings.Contains(msg, fragment) {
+			return true
+		}
+	}
+	return false
+}
+
 func (p *migratingPool) invokeSub(ctx context.Context, dc int, input bin.Encoder, output bin.Decoder) error {
-	api, openErr := p.target(ctx, dc)
+	entry, openErr := p.target(ctx, dc)
 	if openErr != nil {
 		return fmt.Errorf("open Telegram target DC %d: %w", dc, openErr)
 	}
 	// Like gotd's invokeSub, invoke directly on the authorized target rather
 	// than recursively redirecting or changing the primary session.
-	return api.Invoke(ctx, input, output)
+	err := entry.api.Invoke(ctx, input, output)
+	if err != nil && isFatalPoolError(err) {
+		p.evict(dc, entry)
+	}
+	return err
 }
 
-func (p *migratingPool) target(ctx context.Context, dc int) (tg.Invoker, error) {
+func (p *migratingPool) evict(dc int, entry *dcPoolEntry) {
+	p.mu.Lock()
+	var pool telegram.CloseInvoker
+	if !p.closed && p.pools[dc] == entry {
+		delete(p.pools, dc)
+		pool = entry.pool
+		entry.pool = nil
+	}
+	p.mu.Unlock()
+	if pool != nil {
+		_ = pool.Close()
+	}
+}
+
+func (p *migratingPool) target(ctx context.Context, dc int) (*dcPoolEntry, error) {
 	p.mu.Lock()
 	if p.closed {
 		p.mu.Unlock()
@@ -130,7 +170,7 @@ func (p *migratingPool) target(ctx context.Context, dc int) (tg.Invoker, error) 
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		case <-entry.ready:
-			return entry.api, entry.err
+			return entry, entry.err
 		}
 	}
 	entry := &dcPoolEntry{ready: make(chan struct{})}
@@ -151,7 +191,7 @@ func (p *migratingPool) target(ctx context.Context, dc int) (tg.Invoker, error) 
 	entry.err = err
 	close(entry.ready)
 	p.mu.Unlock()
-	return entry.api, entry.err
+	return entry, entry.err
 }
 
 func (p *migratingPool) Close() error {

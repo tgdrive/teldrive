@@ -44,10 +44,31 @@ var transientTelegramMessages = []string{
 	"connection reset by peer",
 }
 
+type skipRetryMiddlewareKey struct{}
+
+// withSkipRetryMiddleware tells retryMiddleware to invoke next once without
+// retrying. Callers that implement their own retry + target-rotation loop
+// (such as multi-bot upload.getFile) use this to avoid burning a full attempt
+// timeout on one failing target before rotating.
+func withSkipRetryMiddleware(ctx context.Context) context.Context {
+	return context.WithValue(ctx, skipRetryMiddlewareKey{}, true)
+}
+
+func shouldSkipRetryMiddleware(ctx context.Context) bool {
+	if ctx == nil {
+		return false
+	}
+	skip, _ := ctx.Value(skipRetryMiddlewareKey{}).(bool)
+	return skip
+}
+
 type retryMiddleware struct{ max int }
 
 func (m retryMiddleware) Handle(next tg.Invoker) telegram.InvokeFunc {
 	return func(ctx context.Context, input bin.Encoder, output bin.Decoder) error {
+		if shouldSkipRetryMiddleware(ctx) {
+			return next.Invoke(ctx, input, output)
+		}
 		var last error // the transient Telegram error being retried
 		for attempt := 0; ; attempt++ {
 			if err := ctx.Err(); err != nil {

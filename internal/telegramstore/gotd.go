@@ -28,6 +28,7 @@ const (
 	defaultTelegramReadBuffers  = 32
 	defaultTelegramReadParallel = 4
 	defaultTelegramReadTimeout  = 30 * time.Second
+	defaultTelegramHedgeDelay   = 5 * time.Second
 	defaultTelegramReadAttempts = 3
 	deleteBatchSize             = 100
 )
@@ -577,6 +578,7 @@ type telegramRangeReader struct {
 	mu         sync.Mutex
 	parallel   int
 	timeout    time.Duration
+	hedgeDelay time.Duration
 	attempts   int
 }
 
@@ -623,8 +625,9 @@ func newTelegramRangeReader(ctx context.Context, cancel context.CancelFunc, buff
 	}
 	return &telegramRangeReader{
 		ctx: ctx, cancel: cancel, parallel: parallel,
-		timeout: defaultTelegramReadTimeout, attempts: defaultTelegramReadAttempts,
-		buffers: make(chan *telegramRangeBuffer, buffers), done: make(chan struct{}),
+		timeout: defaultTelegramReadTimeout, hedgeDelay: defaultTelegramHedgeDelay,
+		attempts: defaultTelegramReadAttempts,
+		buffers:  make(chan *telegramRangeBuffer, buffers), done: make(chan struct{}),
 	}
 }
 
@@ -708,31 +711,32 @@ func (r *telegramRangeReader) fillTargets(ctx context.Context, targets []*rangeD
 		err     error
 	}
 
+	type inFlightChunk struct {
+		plan   telegramReadPlan
+		ctx    context.Context
+		cancel context.CancelFunc
+		hedged bool
+		count  int
+	}
+
 	reorderWindow := r.parallel
 	if r.parallel > 1 {
 		reorderWindow = max(r.parallel, min(cap(r.buffers), r.parallel*2))
 	}
 	fetchCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	completed := make(chan readResult, reorderWindow)
+	completed := make(chan readResult, reorderWindow*2)
 
 	nextOffset, nextRemaining := offset, remaining
 	var nextSeq int64
 	var emitSeq int64
+	inFlight := make(map[int64]*inFlightChunk, reorderWindow)
 	active := 0
-	launchNext := func() bool {
-		if nextRemaining <= 0 || nextSeq-emitSeq >= int64(reorderWindow) {
-			return false
-		}
-		plan := planTelegramReads(nextOffset, nextRemaining, 1)[0]
-		seq := nextSeq
-		nextSeq++
-		nextOffset += int64(plan.length)
-		nextRemaining -= int64(plan.length)
+
+	startFetch := func(chunkCtx context.Context, seq int64, plan telegramReadPlan, baseIdx int) {
 		active++
 		go func() {
 			result := readResult{seq: seq}
-			baseIdx := int(seq % int64(len(targets)))
 
 			var response tg.UploadFileClass
 			var err error
@@ -744,7 +748,11 @@ func (r *telegramRangeReader) fillTargets(ctx context.Context, targets []*rangeD
 				target.locationMu.RUnlock()
 
 				download := func(callCtx context.Context, loc *tg.InputDocumentFileLocation, dc int) (tg.UploadFileClass, error) {
-					return target.api.UploadGetFile(WithTargetDC(callCtx, dc), &tg.UploadGetFileRequest{
+					callCtx = WithTargetDC(callCtx, dc)
+					if len(targets) > 1 {
+						callCtx = withSkipRetryMiddleware(callCtx)
+					}
+					return target.api.UploadGetFile(callCtx, &tg.UploadGetFileRequest{
 						Location: loc,
 						Offset:   plan.offset,
 						Limit:    plan.limit,
@@ -752,7 +760,7 @@ func (r *telegramRangeReader) fillTargets(ctx context.Context, targets []*rangeD
 					})
 				}
 
-				attemptCtx, attemptCancel := context.WithTimeout(fetchCtx, r.timeout)
+				attemptCtx, attemptCancel := context.WithTimeout(chunkCtx, r.timeout)
 				startedAt := time.Now()
 				response, err = download(attemptCtx, usedLocation, usedDC)
 				if _, expired := tgerr.AsType(err, "FILE_REFERENCE_EXPIRED"); expired && target.refresh != nil {
@@ -784,14 +792,14 @@ func (r *telegramRangeReader) fillTargets(ctx context.Context, targets []*rangeD
 					}
 				}
 				attemptCancel()
-				if target.report != nil && fetchCtx.Err() == nil {
+				if target.report != nil && chunkCtx.Err() == nil {
 					target.report(time.Since(startedAt), err)
 				}
 				if err == nil {
 					break
 				}
-				if fetchCtx.Err() != nil {
-					err = fetchCtx.Err()
+				if chunkCtx.Err() != nil {
+					err = chunkCtx.Err()
 					break
 				}
 				// gotd reports a connection drop after Telegram's ack as context.Canceled.
@@ -815,6 +823,26 @@ func (r *telegramRangeReader) fillTargets(ctx context.Context, targets []*rangeD
 			case <-fetchCtx.Done():
 			}
 		}()
+	}
+
+	launchNext := func() bool {
+		if nextRemaining <= 0 || nextSeq-emitSeq >= int64(reorderWindow) {
+			return false
+		}
+		plan := planTelegramReads(nextOffset, nextRemaining, 1)[0]
+		seq := nextSeq
+		nextSeq++
+		nextOffset += int64(plan.length)
+		nextRemaining -= int64(plan.length)
+
+		chunkCtx, chunkCancel := context.WithCancel(fetchCtx)
+		inFlight[seq] = &inFlightChunk{
+			plan:   plan,
+			ctx:    chunkCtx,
+			cancel: chunkCancel,
+			count:  1,
+		}
+		startFetch(chunkCtx, seq, plan, int(seq%int64(len(targets))))
 		return true
 	}
 
@@ -822,34 +850,83 @@ func (r *telegramRangeReader) fillTargets(ctx context.Context, targets []*rangeD
 	}
 
 	ready := make(map[int64][]byte, reorderWindow)
-	for active > 0 {
-		var result readResult
+	var hedgeTimer *time.Timer
+	var hedgeC <-chan time.Time
+	stopHedge := func() {
+		if hedgeTimer != nil {
+			if !hedgeTimer.Stop() {
+				select {
+				case <-hedgeTimer.C:
+				default:
+				}
+			}
+			hedgeTimer = nil
+			hedgeC = nil
+		}
+	}
+	defer stopHedge()
+
+	armHedgeIfNeeded := func() {
+		if r.hedgeDelay <= 0 || hedgeTimer != nil || len(ready) == 0 {
+			return
+		}
+		flight := inFlight[emitSeq]
+		if flight == nil || flight.hedged {
+			return
+		}
+		hedgeTimer = time.NewTimer(r.hedgeDelay)
+		hedgeC = hedgeTimer.C
+	}
+
+	for len(inFlight) > 0 || len(ready) > 0 {
+		armHedgeIfNeeded()
 		select {
-		case result = <-completed:
+		case <-hedgeC:
+			hedgeTimer = nil
+			hedgeC = nil
+			if flight := inFlight[emitSeq]; flight != nil && !flight.hedged {
+				flight.hedged = true
+				flight.count++
+				startFetch(flight.ctx, emitSeq, flight.plan, int((emitSeq+1)%int64(len(targets))))
+			}
+		case result := <-completed:
 			active--
+			flight := inFlight[result.seq]
+			if flight == nil {
+				continue
+			}
+			flight.count--
+			if result.err != nil {
+				if flight.count == 0 {
+					flight.cancel()
+					delete(inFlight, result.seq)
+					return result.err
+				}
+				continue
+			}
+			flight.cancel()
+			delete(inFlight, result.seq)
+			ready[result.seq] = result.payload
+
+			for {
+				payload, ok := ready[emitSeq]
+				if !ok {
+					break
+				}
+				stopHedge()
+				select {
+				case r.buffers <- getTelegramRangeBuffer(payload):
+					delete(ready, emitSeq)
+					emitSeq++
+				case <-ctx.Done():
+					return ctx.Err()
+				}
+			}
+
+			for len(inFlight) < r.parallel && launchNext() {
+			}
 		case <-ctx.Done():
 			return ctx.Err()
-		}
-		if result.err != nil {
-			return result.err
-		}
-		ready[result.seq] = result.payload
-
-		for {
-			payload, ok := ready[emitSeq]
-			if !ok {
-				break
-			}
-			select {
-			case r.buffers <- getTelegramRangeBuffer(payload):
-				delete(ready, emitSeq)
-				emitSeq++
-			case <-ctx.Done():
-				return ctx.Err()
-			}
-		}
-
-		for active < r.parallel && launchNext() {
 		}
 	}
 	return nil

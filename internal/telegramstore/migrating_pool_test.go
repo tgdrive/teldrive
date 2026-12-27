@@ -161,3 +161,33 @@ func TestMigratingPoolCancelledWaiterAndCloseDuringOpen(t *testing.T) {
 		t.Fatal("late pool leaked")
 	}
 }
+
+func TestMigratingPoolEvictsDeadTargetPool(t *testing.T) {
+	var opens atomic.Int32
+	deadPool := &testDCPool{InvokeFunc: func(context.Context, bin.Encoder, bin.Decoder) error {
+		return errors.New("engine was closed")
+	}}
+	healthyPool := &testDCPool{InvokeFunc: func(context.Context, bin.Encoder, bin.Decoder) error {
+		return nil
+	}}
+	router := newMigratingPool(fileRedirectPool(4), func(context.Context, int) (telegram.CloseInvoker, error) {
+		if opens.Add(1) == 1 {
+			return deadPool, nil
+		}
+		return healthyPool, nil
+	}, unwrappedPool)
+	defer router.Close()
+
+	if err := router.Invoke(context.Background(), &tg.UploadGetFileRequest{}, &tg.UploadFileBox{}); err == nil {
+		t.Fatal("expected fatal pool error on first invoke")
+	}
+	if deadPool.closes.Load() != 1 {
+		t.Fatalf("deadPool closes = %d, want 1 after eviction", deadPool.closes.Load())
+	}
+	if err := router.Invoke(context.Background(), &tg.UploadGetFileRequest{}, &tg.UploadFileBox{}); err != nil {
+		t.Fatalf("second invoke after eviction failed: %v", err)
+	}
+	if opens.Load() != 2 {
+		t.Fatalf("opens = %d, want 2", opens.Load())
+	}
+}
