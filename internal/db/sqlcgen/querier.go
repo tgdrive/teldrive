@@ -170,6 +170,7 @@ type Querier interface {
 	ReleaseAdvisoryLock(ctx context.Context, lockID int64) (bool, error)
 	RemoveFileBookmarks(ctx context.Context, arg RemoveFileBookmarksParams) error
 	RenameUploadSession(ctx context.Context, arg RenameUploadSessionParams) (int64, error)
+	RenewSession(ctx context.Context, arg RenewSessionParams) (*Session, error)
 	RenewUploadPartLease(ctx context.Context, arg RenewUploadPartLeaseParams) (int64, error)
 	ReserveIdempotencyKey(ctx context.Context, arg ReserveIdempotencyKeyParams) (*IdempotencyKey, error)
 	ResolveActiveChild(ctx context.Context, arg ResolveActiveChildParams) (*File, error)

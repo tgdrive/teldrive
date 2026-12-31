@@ -46,6 +46,10 @@ TELDRIVE_SECURITY_ALLOWED_USERS=alice,bob
 
 Token lifetimes (`access-token-ttl`, `refresh-token-ttl`, `login-flow-ttl`) and `public-file-content` are documented in the [configuration reference](/configuration/reference#security).
 
+`refresh-token-ttl` is a sliding session lifetime: automatic browser session renewal and explicit token refresh extend the session by this duration. Automatic browser renewal also renews the refresh cookie without rotating its token, so concurrent requests can continue using it. Expired or revoked sessions cannot be renewed.
+
+Background operations that need the user's Telegram client still require an unexpired, non-revoked session. Background work alone does not extend its lifetime. If all of a user's sessions expire, sign in again to restore those operations.
+
 ## File-content encryption
 
 Optional server-managed encryption encrypts file payloads before uploading them to Telegram. Key versions are recorded per file part so older files stay readable across rotations.

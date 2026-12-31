@@ -546,6 +546,37 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]*User, 
 	return items, nil
 }
 
+const renewSession = `-- name: RenewSession :one
+UPDATE /* TEMPLATE: schema */sessions
+SET expires_at = $1,
+    last_used_at = now()
+WHERE refresh_token_hash = $2
+  AND revoked_at IS NULL
+  AND expires_at > now()
+RETURNING id, user_id, telegram_session, refresh_token_hash, expires_at, last_used_at, revoked_at, created_at
+`
+
+type RenewSessionParams struct {
+	ExpiresAt        pgtype.Timestamptz `json:"expires_at"`
+	RefreshTokenHash []byte             `json:"refresh_token_hash"`
+}
+
+func (q *Queries) RenewSession(ctx context.Context, arg RenewSessionParams) (*Session, error) {
+	row := q.db.QueryRow(ctx, renewSession, arg.ExpiresAt, arg.RefreshTokenHash)
+	var i Session
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.TelegramSession,
+		&i.RefreshTokenHash,
+		&i.ExpiresAt,
+		&i.LastUsedAt,
+		&i.RevokedAt,
+		&i.CreatedAt,
+	)
+	return &i, err
+}
+
 const revokeAPIKey = `-- name: RevokeAPIKey :execrows
 UPDATE /* TEMPLATE: schema */api_keys
 SET revoked_at = now()
@@ -620,22 +651,29 @@ func (q *Queries) RevokeSession(ctx context.Context, arg RevokeSessionParams) (i
 const rotateSessionRefreshToken = `-- name: RotateSessionRefreshToken :one
 UPDATE /* TEMPLATE: schema */sessions
 SET refresh_token_hash = $1,
+    expires_at = $2,
     last_used_at = now()
-WHERE id = $2
-  AND refresh_token_hash = $3
+WHERE id = $3
+  AND refresh_token_hash = $4
   AND revoked_at IS NULL
   AND expires_at > now()
 RETURNING id, user_id, telegram_session, refresh_token_hash, expires_at, last_used_at, revoked_at, created_at
 `
 
 type RotateSessionRefreshTokenParams struct {
-	NewRefreshTokenHash []byte      `json:"new_refresh_token_hash"`
-	SessionID           pgtype.UUID `json:"session_id"`
-	OldRefreshTokenHash []byte      `json:"old_refresh_token_hash"`
+	NewRefreshTokenHash []byte             `json:"new_refresh_token_hash"`
+	ExpiresAt           pgtype.Timestamptz `json:"expires_at"`
+	SessionID           pgtype.UUID        `json:"session_id"`
+	OldRefreshTokenHash []byte             `json:"old_refresh_token_hash"`
 }
 
 func (q *Queries) RotateSessionRefreshToken(ctx context.Context, arg RotateSessionRefreshTokenParams) (*Session, error) {
-	row := q.db.QueryRow(ctx, rotateSessionRefreshToken, arg.NewRefreshTokenHash, arg.SessionID, arg.OldRefreshTokenHash)
+	row := q.db.QueryRow(ctx, rotateSessionRefreshToken,
+		arg.NewRefreshTokenHash,
+		arg.ExpiresAt,
+		arg.SessionID,
+		arg.OldRefreshTokenHash,
+	)
 	var i Session
 	err := row.Scan(
 		&i.ID,

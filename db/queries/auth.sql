@@ -142,9 +142,19 @@ WHERE refresh_token_hash = sqlc.arg(refresh_token_hash)
 -- name: RotateSessionRefreshToken :one
 UPDATE /* TEMPLATE: schema */sessions
 SET refresh_token_hash = sqlc.arg(new_refresh_token_hash),
+    expires_at = sqlc.arg(expires_at),
     last_used_at = now()
 WHERE id = sqlc.arg(session_id)
   AND refresh_token_hash = sqlc.arg(old_refresh_token_hash)
+  AND revoked_at IS NULL
+  AND expires_at > now()
+RETURNING *;
+
+-- name: RenewSession :one
+UPDATE /* TEMPLATE: schema */sessions
+SET expires_at = sqlc.arg(expires_at),
+    last_used_at = now()
+WHERE refresh_token_hash = sqlc.arg(refresh_token_hash)
   AND revoked_at IS NULL
   AND expires_at > now()
 RETURNING *;

@@ -29,6 +29,57 @@ function entry(id: string, name: string, kind: "file" | "folder", parentId?: str
 const folder = entry(folderId, "Monster", "folder");
 const file = entry(fileId, fileName, "file", folderId);
 
+for (const password of ["", "share-secret"]) {
+  test(`editable public share uploads binary parts (${password ? "password protected" : "unprotected"})`, async ({ page }) => {
+    const prefix = `/api/v1/public/shares/${token}`;
+    const parts: Buffer[] = [];
+    let completed = false;
+    await page.route((url) => url.pathname.startsWith("/api/"), async (route) => {
+      const request = route.request();
+      const path = new URL(request.url()).pathname;
+      if (password && request.headers()["x-share-password"] !== password) {
+        return route.fulfill({ status: 401, json: { error: { code: "unauthorized", message: "Password required" } } });
+      }
+      if (path === prefix) {
+        return route.fulfill({ json: { id: fileId, file: folder, passwordProtected: !!password, permission: "edit" } });
+      }
+      if (path === `${prefix}/files`) {
+        return route.fulfill({ json: { items: [] } });
+      }
+      if (path === `${prefix}/uploads`) {
+        return route.fulfill({ json: { id: fileId, partSize: 8 } });
+      }
+      if (path.startsWith(`${prefix}/uploads/${fileId}/parts/`)) {
+        expect(request.method()).toBe("PUT");
+        expect(request.headers()["content-type"]).toBe("application/octet-stream");
+        expect(path).toBe(`${prefix}/uploads/${fileId}/parts/${parts.length + 1}`);
+        parts.push(request.postDataBuffer()!);
+        return route.fulfill({ json: {} });
+      }
+      if (path === `${prefix}/uploads/${fileId}/complete`) {
+        completed = true;
+        return route.fulfill({ json: {} });
+      }
+      return route.fulfill({ status: 404, json: {} });
+    });
+    await installPreferencesApi(page);
+    await page.goto(`/share/${token}`);
+    if (password) {
+      await page.locator('input[type="password"]').fill(password);
+      await page.locator('button[type="submit"]').click();
+    }
+    await expect(page.locator('input[type="file"]')).toHaveCount(1);
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "test.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("public upload text"),
+    });
+    await expect.poll(() => completed).toBe(true);
+    expect(parts).toHaveLength(3);
+    expect(Buffer.concat(parts).toString()).toBe("public upload text");
+  });
+}
+
 // Mock metadata only: native downloads bypass Chromium's route interception
 // and are served by startDownloadServer instead.
 async function installPublicShareApi(page: Page, shared: ReturnType<typeof entry>) {

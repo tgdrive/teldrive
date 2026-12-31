@@ -73,8 +73,9 @@ type TokenPair struct {
 }
 
 type AccessRenewal struct {
-	AccessToken string
-	ExpiresIn   int32
+	AccessToken      string
+	ExpiresIn        int32
+	RefreshExpiresIn int32
 }
 
 type VerifyResult struct {
@@ -402,7 +403,10 @@ func (s *Service) RenewAccess(ctx context.Context, refreshToken string) (*Access
 	if len(refreshHash) == 0 {
 		return nil, ErrInvalidCredential
 	}
-	sessionRow, err := s.queries.GetSessionByRefreshTokenHash(ctx, refreshHash)
+	sessionRow, err := s.queries.RenewSession(ctx, sqlcgen.RenewSessionParams{
+		RefreshTokenHash: refreshHash,
+		ExpiresAt:        dbtypes.Time(s.now().UTC().Add(s.config.RefreshTokenTTL)),
+	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrInvalidCredential
 	}
@@ -417,8 +421,7 @@ func (s *Service) RenewAccess(ctx context.Context, refreshToken string) (*Access
 	if err != nil {
 		return nil, err
 	}
-	_ = s.queries.TouchSession(ctx, sessionRow.ID)
-	return &AccessRenewal{AccessToken: access, ExpiresIn: ttlSeconds(s.config.AccessTokenTTL)}, nil
+	return &AccessRenewal{AccessToken: access, ExpiresIn: ttlSeconds(s.config.AccessTokenTTL), RefreshExpiresIn: ttlSeconds(s.config.RefreshTokenTTL)}, nil
 }
 
 func (s *Service) Refresh(ctx context.Context, refreshToken string) (*TokenPair, error) {
@@ -443,6 +446,7 @@ func (s *Service) Refresh(ctx context.Context, refreshToken string) (*TokenPair,
 	}
 	if _, err := s.queries.RotateSessionRefreshToken(ctx, sqlcgen.RotateSessionRefreshTokenParams{
 		NewRefreshTokenHash: newHash, SessionID: sessionRow.ID, OldRefreshTokenHash: oldHash,
+		ExpiresAt: dbtypes.Time(s.now().UTC().Add(s.config.RefreshTokenTTL)),
 	}); errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrInvalidCredential
 	} else if err != nil {

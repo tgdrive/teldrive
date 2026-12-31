@@ -81,6 +81,10 @@ func (m *sessionRenewer) middleware(next http.Handler) http.Handler {
 		access := sessionCookie(r, accessCookieName, renewal.AccessToken, accessTTL)
 		http.SetCookie(w, access)
 		replaceRequestCookie(r, access)
+		refreshTTL := time.Duration(renewal.RefreshExpiresIn) * time.Second
+		if refreshTTL > 0 {
+			http.SetCookie(w, sessionCookie(r, refreshCookieName, refreshCookie.Value, refreshTTL))
+		}
 		next.ServeHTTP(w, r)
 	})
 }

@@ -310,7 +310,10 @@ function PublicSharePage() {
           `/v1/public/shares/${encodeURIComponent(token)}/uploads/${encodeURIComponent(uploadId)}/parts/${partNo}`,
           {
             method: "PUT",
-            headers: shareHeaders(activePassword),
+            headers: {
+              ...shareHeaders(activePassword),
+              "Content-Type": "application/octet-stream",
+            },
             body: chunk,
           },
         );

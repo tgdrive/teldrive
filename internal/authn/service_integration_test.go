@@ -120,15 +120,30 @@ func TestLoginRefreshAPIKeyAndLogoutAgainstRealPostgres(t *testing.T) {
 	if err := service.RevokeSession(ctx, 2002, secondSessionID); !errors.Is(err, ErrSessionNotFound) {
 		t.Fatalf("cross-user RevokeSession() error = %v", err)
 	}
+	testNow = testNow.Add(time.Hour)
 	renewed, err := service.RenewAccess(ctx, completed.Tokens.RefreshToken)
 	if err != nil || renewed.AccessToken == "" || renewed.ExpiresIn <= 0 {
 		t.Fatalf("RenewAccess() = %#v, %v", renewed, err)
+	}
+	assertSessionExpiry := func() {
+		t.Helper()
+		row, err := service.queries.GetActiveSession(ctx, sqlcgen.GetActiveSessionParams{
+			SessionID: dbtypes.UUID(identity.SessionID), UserID: identity.UserID,
+		})
+		if err != nil || !row.ExpiresAt.Time.Equal(testNow.Add(service.config.RefreshTokenTTL).Truncate(time.Microsecond)) {
+			t.Fatalf("session expiry = %#v, %v", row, err)
+		}
+	}
+	assertSessionExpiry()
+	if renewed.RefreshExpiresIn != 86400 {
+		t.Fatalf("refresh lifetime = %d", renewed.RefreshExpiresIn)
 	}
 	renewedIdentity, err := service.AuthenticateBearer(ctx, renewed.AccessToken)
 	if err != nil || renewedIdentity.UserID != 1001 || renewedIdentity.SessionID != identity.SessionID {
 		t.Fatalf("renewed access identity = %#v, %v", renewedIdentity, err)
 	}
 
+	testNow = testNow.Add(time.Hour)
 	rotated, err := service.Refresh(ctx, completed.Tokens.RefreshToken)
 	if err != nil {
 		t.Fatalf("Refresh() error = %v", err)
@@ -136,6 +151,7 @@ func TestLoginRefreshAPIKeyAndLogoutAgainstRealPostgres(t *testing.T) {
 	if rotated.RefreshToken == completed.Tokens.RefreshToken {
 		t.Fatal("refresh token was not rotated")
 	}
+	assertSessionExpiry()
 	if _, err := service.Refresh(ctx, completed.Tokens.RefreshToken); !errors.Is(err, ErrInvalidCredential) {
 		t.Fatalf("old refresh token error = %v", err)
 	}
@@ -194,6 +210,21 @@ func TestLoginRefreshAPIKeyAndLogoutAgainstRealPostgres(t *testing.T) {
 	}
 	if _, err := service.AuthenticateBearer(ctx, completed.Tokens.AccessToken); !errors.Is(err, ErrInvalidCredential) {
 		t.Fatalf("logged out bearer error = %v", err)
+	}
+	if _, err := service.RenewAccess(ctx, rotated.RefreshToken); !errors.Is(err, ErrInvalidCredential) {
+		t.Fatalf("revoked session renewal error = %v", err)
+	}
+	if _, err := service.Refresh(ctx, rotated.RefreshToken); !errors.Is(err, ErrInvalidCredential) {
+		t.Fatalf("revoked session refresh error = %v", err)
+	}
+	if _, err := db.Pool.Exec(ctx, "UPDATE sessions SET revoked_at=NULL, expires_at=now()-interval '1 second' WHERE id=$1", identity.SessionID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.RenewAccess(ctx, rotated.RefreshToken); !errors.Is(err, ErrInvalidCredential) {
+		t.Fatalf("expired session renewal error = %v", err)
+	}
+	if _, err := service.Refresh(ctx, rotated.RefreshToken); !errors.Is(err, ErrInvalidCredential) {
+		t.Fatalf("expired session refresh error = %v", err)
 	}
 
 	var phoneCiphertext, stateCiphertext, sessionCiphertext []byte

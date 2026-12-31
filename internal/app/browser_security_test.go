@@ -152,7 +152,7 @@ func TestSessionRenewalMiddleware(t *testing.T) {
 			t.Fatalf("renewal should allow %s", path)
 		}
 	}
-	stub := &renewalStub{renewal: authn.AccessRenewal{AccessToken: "a2", ExpiresIn: 900}}
+	stub := &renewalStub{renewal: authn.AccessRenewal{AccessToken: "a2", ExpiresIn: 900, RefreshExpiresIn: 86400}}
 	handler := sessionRenewalMiddleware(stub, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		access, err := r.Cookie(accessCookieName)
 		if err != nil || access.Value != "a2" {
@@ -175,8 +175,11 @@ func TestSessionRenewalMiddleware(t *testing.T) {
 			t.Fatalf("status = %d", response.Code)
 		}
 		cookies := response.Result().Cookies()
-		if len(cookies) != 1 || cookies[0].Name != accessCookieName || cookies[0].Value != "a2" {
+		if len(cookies) != 2 || cookies[0].Name != accessCookieName || cookies[0].Value != "a2" {
 			t.Fatalf("renewal cookies = %#v", cookies)
+		}
+		if cookies[1].Name != refreshCookieName || cookies[1].Value != "r1" || cookies[1].MaxAge != 86400 || !cookies[1].HttpOnly {
+			t.Fatalf("renewed refresh cookie = %#v", cookies[1])
 		}
 	}
 	if stub.calls.Load() != 2 {
