@@ -146,6 +146,61 @@ async function openVideo(page: Page, name: string) {
 
 const video = (page: Page) => page.locator("[data-content-viewer] video");
 
+test("a suspended player never starts a video that has not committed to the DOM", async ({
+  page,
+}) => {
+  await installShare(page);
+  await page.goto(`/share/${token}`);
+  await page.evaluate(async (src) => {
+    const videos: HTMLVideoElement[] = [];
+    Object.assign(window, { suspendedVideos: videos });
+    const create = document.createElement.bind(document);
+    document.createElement = ((...args: Parameters<typeof create>) => {
+      const element = create(...args);
+      if (element instanceof HTMLVideoElement) videos.push(element);
+      return element;
+    }) as typeof document.createElement;
+    const path = "/e2e/fixtures/player/suspended-player.tsx";
+    const fixture = await import(/* @vite-ignore */ path);
+    await fixture.mount(src);
+  }, `/api/v1/public/shares/${token}/files/${items.plain.id}/content/${items.plain.name}`);
+  await expect(page.locator("[data-suspended-player]")).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const { suspendedVideos } = window as unknown as { suspendedVideos: HTMLVideoElement[] };
+        return suspendedVideos.length;
+      }),
+    )
+    .toBeGreaterThan(0);
+  const unsafeVideos = () =>
+    page.evaluate(() => {
+      const { suspendedVideos } = window as unknown as { suspendedVideos: HTMLVideoElement[] };
+      return suspendedVideos
+        .filter(
+          (element) => !element.isConnected && (element.hasAttribute("src") || !element.paused),
+        )
+        .map((element) => ({ src: element.getAttribute("src"), playing: !element.paused }));
+    });
+  expect(await unsafeVideos()).toEqual([]);
+  await page.evaluate(async () => {
+    const path = "/e2e/fixtures/player/suspended-player.tsx";
+    await (await import(/* @vite-ignore */ path)).reveal();
+  });
+  await expect(page.locator("[data-suspended-player]")).toHaveCount(0);
+  await expect(page.locator("video")).toHaveCount(1);
+  await page.locator("video").evaluate(async (element: HTMLVideoElement) => {
+    element.loop = true;
+    await element.play();
+  });
+  expect(await unsafeVideos()).toEqual([]);
+  await page.evaluate(async () => {
+    const path = "/e2e/fixtures/player/suspended-player.tsx";
+    await (await import(/* @vite-ignore */ path)).unmount();
+  });
+  await expect.poll(unsafeVideos).toEqual([]);
+});
+
 for (const embeddedTracks of [false, true]) {
   test(`double-clicking opens one player and closing releases every video (embedded tracks: ${embeddedTracks})`, async ({
     page,

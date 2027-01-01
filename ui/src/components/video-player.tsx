@@ -66,9 +66,11 @@ function PlayerMedia(props: VideoPlayerProps) {
         captionSettings={props.captionSettings}
         video={video}
       >
+        {/* Suspense can discard a video before refs/effects run. A src plus
+            autoPlay would start that orphan, so only source committed media. */}
         <Video
           ref={setVideo}
-          src={source}
+          src={video ? source : undefined}
           autoPlay={props.autoPlay}
           preload="metadata"
           playsInline
