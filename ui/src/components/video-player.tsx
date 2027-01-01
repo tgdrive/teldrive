@@ -39,6 +39,13 @@ function PlayerMedia(props: VideoPlayerProps) {
     return () => {
       video.removeEventListener("volumechange", save);
       video.removeEventListener("ratechange", save);
+      // Own the element's lifetime, even after it leaves the DOM. Do not do
+      // this in the callback ref: the player's composed refs can reattach
+      // during an ordinary render without replacing the video.
+      video.pause();
+      video.removeAttribute("src");
+      video.srcObject = null;
+      video.load();
     };
   }, [video]);
   const { source, controller, snapshot } = useEmbeddedMedia({

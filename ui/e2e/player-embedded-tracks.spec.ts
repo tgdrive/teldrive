@@ -137,9 +137,74 @@ async function openVideo(page: Page, name: string) {
   await page.getByTitle(name).dblclick();
   // The first load also fetches the lazily loaded player code, so allow it some time.
   await expect(page.locator("[data-content-viewer] video")).toBeVisible({ timeout: 20_000 });
+  // These short fixtures must keep playing while browser workers operate the
+  // menus; reaching the end otherwise makes tone assertions depend on CPU load.
+  await page.locator("[data-content-viewer] video").evaluate((element: HTMLVideoElement) => {
+    element.loop = true;
+  });
 }
 
 const video = (page: Page) => page.locator("[data-content-viewer] video");
+
+for (const embeddedTracks of [false, true]) {
+  test(`double-clicking opens one player and closing releases every video (embedded tracks: ${embeddedTracks})`, async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      const videos: HTMLVideoElement[] = [];
+      Object.assign(window, { trackedVideos: videos });
+      const create = document.createElement.bind(document);
+      document.createElement = ((...args: Parameters<typeof create>) => {
+        const element = create(...args);
+        if (element instanceof HTMLVideoElement) videos.push(element);
+        return element;
+      }) as typeof document.createElement;
+    });
+    await installShare(page, { embeddedTracks });
+    await openVideo(page, "Plain.webm");
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await expect(page.locator("[data-content-viewer]")).toHaveCount(1);
+      await expect(video(page)).toHaveCount(1);
+      await video(page).evaluate(async (element: HTMLVideoElement) => {
+        element.loop = true;
+        await element.play();
+      });
+      await expect
+        .poll(() =>
+          page.evaluate(() => {
+            const { trackedVideos } = window as unknown as { trackedVideos: HTMLVideoElement[] };
+            return trackedVideos.filter((element) => !element.paused).length;
+          }),
+        )
+        .toBe(1);
+      // Reproduce the report's detached-but-playing element: DOM lookup at close
+      // can no longer find it, but the component still owns its media lifetime.
+      if (attempt === 1) await video(page).evaluate((element) => element.remove());
+      await page.getByRole("button", { name: "Close viewer", exact: true }).click();
+      await expect(page.locator("[data-content-viewer]")).toHaveCount(0);
+      await expect
+        .poll(() =>
+          page.evaluate(() => {
+            const { trackedVideos } = window as unknown as { trackedVideos: HTMLVideoElement[] };
+            return trackedVideos
+              .filter(
+                (element) => !element.paused || element.hasAttribute("src") || element.srcObject,
+              )
+              .map((element) => ({
+                connected: element.isConnected,
+                src: element.getAttribute("src"),
+              }));
+          }),
+        )
+        .toEqual([]);
+      if (attempt < 2) {
+        await page.getByTitle("Plain.webm").dblclick();
+        await expect(video(page)).toBeVisible();
+      }
+    }
+  });
+}
+
 const currentTime = (page: Page) => video(page).evaluate((v: HTMLVideoElement) => v.currentTime);
 const activeCaptions = (page: Page) =>
   video(page).evaluate((v: HTMLVideoElement) =>
@@ -151,6 +216,9 @@ const activeCaptions = (page: Page) =>
   );
 const openSettingsMenu = async (page: Page) => {
   const trigger = page.getByRole("button", { name: "Settings", exact: true });
+  // Playing clips auto-hide the controls. Keyboard focus reveals them without
+  // bypassing hit testing or depending on the clip ending to make them visible.
+  await trigger.focus();
   if ((await trigger.getAttribute("aria-expanded")) === "true") await trigger.click();
   await trigger.click();
 };
@@ -384,7 +452,7 @@ test.describe("embedded tracks in the web player (the owner allows it on the sha
 
   test("lists the audio tracks and switches between them", async ({ page }) => {
     await openVideo(page, items.multi.name);
-    await expect.poll(() => currentTime(page)).toBeGreaterThan(0.3);
+    await expect.poll(() => currentTime(page), { timeout: 30_000 }).toBeGreaterThan(0.3);
     // With several audio tracks the file plays through a MediaSource.
     expect(await video(page).getAttribute("src")).toMatch(/^blob:/);
     await installDetector(page);
@@ -415,27 +483,56 @@ test.describe("embedded tracks in the web player (the owner allows it on the sha
     await expectTone(page, 660);
   });
 
-  test("shows embedded subtitles, SRT and ASS, as the video plays", async ({ page }) => {
-    await openVideo(page, items.multi.name);
-    await expect.poll(() => currentTime(page)).toBeGreaterThan(0.3);
+  test("shows embedded subtitles, SRT and ASS, as the video plays", async ({ page }, testInfo) => {
+    const timings: Record<string, number> = {};
+    const measure = async (name: string, action: () => Promise<void>) => {
+      const start = performance.now();
+      try {
+        await action();
+      } finally {
+        timings[name] = Math.round(performance.now() - start);
+      }
+    };
+    try {
+      await measure("pageAndPlayerOpenMs", () => openVideo(page, items.multi.name));
+      await measure("additionalPlaybackStartupMs", async () => {
+        await expect.poll(() => currentTime(page), { timeout: 30_000 }).toBeGreaterThan(0.3);
+      });
 
-    await seek(page, 1.8);
+      await seek(page, 1.8);
 
-    await openSettingsMenu(page);
-    await page.getByText("Subtitles", { exact: true }).click();
-    await page.getByRole("menuitemradio", { name: "English", exact: true }).click();
-    await expect
-      .poll(() => activeCaptions(page), { timeout: 15_000 })
-      .toContain("Hello from the first subtitle");
+      await measure("subtitleMenuReadyMs", async () => {
+        await openSettingsMenu(page);
+        await page.getByText("Subtitles", { exact: true }).click();
+        await expect(
+          page.getByRole("menuitemradio", { name: "English", exact: true }),
+        ).toBeVisible();
+      });
+      await measure("srtSelectionToActiveCueMs", async () => {
+        await page.getByRole("menuitemradio", { name: "English", exact: true }).click();
+        await expect
+          .poll(() => activeCaptions(page), { timeout: 15_000 })
+          .toContain("Hello from the first subtitle");
+      });
 
-    // The upstream radio menu dismisses after a selection.
-    await openSettingsMenu(page);
-    await page.getByText("Subtitles", { exact: true }).click();
-    await expect(page.getByText("Load subtitle file…", { exact: true })).toBeVisible();
-    await page.getByRole("menuitemradio", { name: /Japanese \(ASS\)/ }).click();
-    await expect
-      .poll(() => activeCaptions(page), { timeout: 15_000 })
-      .toContain("ASS first, with styling tags");
+      // The upstream radio menu dismisses after a selection.
+      await openSettingsMenu(page);
+      await page.getByText("Subtitles", { exact: true }).click();
+      await expect(page.getByText("Load subtitle file…", { exact: true })).toBeVisible();
+      await measure("assSelectionToActiveCueMs", async () => {
+        await page.getByRole("menuitemradio", { name: /Japanese \(ASS\)/ }).click();
+        await expect
+          .poll(() => activeCaptions(page), { timeout: 15_000 })
+          .toContain("ASS first, with styling tags");
+      });
+    } finally {
+      // Wall-clock upper bounds include Playwright input and assertion overhead.
+      console.info("Subtitle readiness timings (ms):", JSON.stringify(timings));
+      await testInfo.attach("subtitle-readiness-timings", {
+        body: JSON.stringify(timings, null, 2),
+        contentType: "application/json",
+      });
+    }
   });
 
   test("a file with one playable track plays directly and still lists its subtitles", async ({
@@ -453,7 +550,7 @@ test.describe("embedded tracks in the web player (the owner allows it on the sha
 
   test("a single E-AC-3 track is converted so it is audible", async ({ page }) => {
     await openVideo(page, items.eac3.name);
-    await expect.poll(() => currentTime(page)).toBeGreaterThan(0.3);
+    await expect.poll(() => currentTime(page), { timeout: 30_000 }).toBeGreaterThan(0.3);
     await installDetector(page);
     await expectTone(page, 660);
   });
