@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -114,84 +113,25 @@ func (s *Service) EnsureFolderPath(ctx context.Context, userID int64, rootID *uu
 	return current, nil
 }
 
-func (s *Service) listAdvanced(ctx context.Context, in ListInput) ([]*sqlcgen.File, error) {
-	if in.SearchType != "text" && in.SearchType != "regex" {
-		return nil, ErrInvalidParent
+func lockActiveDestinationEntries(ctx context.Context, queries *sqlcgen.Queries, userID int64, parentID *uuid.UUID) ([]*sqlcgen.LockActiveDestinationEntriesRow, error) {
+	if parentID != nil {
+		return queries.LockActiveDestinationEntries(ctx, sqlcgen.LockActiveDestinationEntriesParams{
+			UserID:   userID,
+			ParentID: dbtypes.UUID(*parentID),
+		})
 	}
-	if in.Sort != "name" && in.Sort != "updatedAt" && in.Sort != "size" && in.Sort != "id" {
-		return nil, ErrInvalidParent
-	}
-	if in.Order != "asc" && in.Order != "desc" {
-		return nil, ErrInvalidParent
-	}
-	if in.UpdatedAfter != nil && in.UpdatedBefore != nil && !in.UpdatedAfter.Before(*in.UpdatedBefore) {
-		return nil, ErrInvalidParent
-	}
-	for _, category := range in.Categories {
-		if _, ok := validCategories[category]; !ok {
-			return nil, ErrInvalidParent
-		}
-	}
-
-	var search *string
-	if value := strings.TrimSpace(in.Search); value != "" {
-		if in.SearchType == "regex" {
-			if _, err := regexp.Compile(value); err != nil {
-				return nil, ErrInvalidParent
-			}
-			search = &value
-		} else {
-			search = &value
-		}
-	}
-
-	var kind sqlcgen.NullFileKind
-	if in.Kind != nil {
-		kind = sqlcgen.NullFileKind{FileKind: *in.Kind, Valid: true}
-	}
-	categories := in.Categories
-	if categories == nil {
-		categories = []string{}
-	}
-	var afterName *string
-	var afterUpdatedAt *time.Time
-	var afterSize *int64
-	if in.AfterID != nil && in.Sort != "id" {
-		value := in.AfterValue
-		if value == "" {
-			value = in.AfterName
-		}
-		switch in.Sort {
-		case "name":
-			afterName = &value
-		case "updatedAt":
-			parsed, err := time.Parse(time.RFC3339Nano, value)
-			if err != nil {
-				return nil, ErrInvalidParent
-			}
-			afterUpdatedAt = &parsed
-		case "size":
-			parsed, err := strconv.ParseInt(value, 10, 64)
-			if err != nil {
-				return nil, ErrInvalidParent
-			}
-			afterSize = &parsed
-		}
-	}
-
-	files, err := s.queries.ListFilesAdvanced(ctx, sqlcgen.ListFilesAdvancedParams{
-		UserID: in.UserID, Scope: in.Scope, ScopeFolder: dbtypes.OptionalUUID(in.ScopeFolderID), ParentID: dbtypes.OptionalUUID(in.ParentID), Status: in.Status,
-		Kind: kind, Search: dbtypes.OptionalText(search), SearchType: in.SearchType,
-		Categories: categories, UpdatedAfter: dbtypes.OptionalTime(in.UpdatedAfter),
-		UpdatedBefore: dbtypes.OptionalTime(in.UpdatedBefore), AfterID: dbtypes.OptionalUUID(in.AfterID),
-		SortBy: in.Sort, AfterName: dbtypes.OptionalText(afterName), SortOrder: in.Order,
-		AfterUpdatedAt: dbtypes.OptionalTime(afterUpdatedAt), AfterSize: dbtypes.OptionalInt8(afterSize),
-		PageSize: in.Limit, Bookmarked: in.Bookmarked, Encrypted: dbtypes.OptionalBool(in.Encrypted),
-	})
+	rootRows, err := queries.LockActiveRootDestinationEntries(ctx, userID)
 	if err != nil {
-		return nil, fmt.Errorf("advanced file list: %w", err)
+		return nil, err
 	}
-	return files, nil
+	entries := make([]*sqlcgen.LockActiveDestinationEntriesRow, len(rootRows))
+	for i, row := range rootRows {
+		entries[i] = &sqlcgen.LockActiveDestinationEntriesRow{
+			ID:   row.ID,
+			Name: row.Name,
+		}
+	}
+	return entries, nil
 }
 
 // ParentPaths returns display paths for listed IDs with one batched database query.

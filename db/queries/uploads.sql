@@ -91,20 +91,41 @@ LIMIT sqlc.arg(page_size);
 
 -- name: FindResumableUploadSessions :many
 SELECT *
-FROM /* TEMPLATE: schema */upload_sessions
-WHERE user_id = sqlc.arg(user_id)
-  AND parent_id IS NOT DISTINCT FROM sqlc.narg(parent_id)::uuid
-  AND name = sqlc.arg(name)
-  AND expected_size = sqlc.arg(expected_size)
-  AND encryption = sqlc.arg(encryption)
-  AND conflict_policy = 'replace'
-  AND expires_at > now()
-  AND state = 'open'
-  AND mime_type IS NOT DISTINCT FROM sqlc.narg(mime_type)::text
-  AND (
-    NOT sqlc.arg(has_mod_time)::boolean
-    OR abs(extract(epoch FROM (mod_time - sqlc.arg(mod_time)::timestamptz))) <= 1
-  )
+FROM (
+    SELECT us1.*
+    FROM /* TEMPLATE: schema */upload_sessions us1
+    WHERE sqlc.narg(parent_id)::uuid IS NOT NULL
+      AND us1.user_id = sqlc.arg(user_id)
+      AND us1.parent_id = sqlc.narg(parent_id)::uuid
+      AND us1.name = sqlc.arg(name)
+      AND us1.expected_size = sqlc.arg(expected_size)
+      AND us1.encryption = sqlc.arg(encryption)
+      AND us1.conflict_policy = 'replace'
+      AND us1.expires_at > now()
+      AND us1.state = 'open'
+      AND us1.mime_type IS NOT DISTINCT FROM sqlc.narg(mime_type)::text
+      AND (
+        NOT sqlc.arg(has_mod_time)::boolean
+        OR abs(extract(epoch FROM (us1.mod_time - sqlc.arg(mod_time)::timestamptz))) <= 1
+      )
+    UNION ALL
+    SELECT us2.*
+    FROM /* TEMPLATE: schema */upload_sessions us2
+    WHERE sqlc.narg(parent_id)::uuid IS NULL
+      AND us2.user_id = sqlc.arg(user_id)
+      AND us2.parent_id IS NULL
+      AND us2.name = sqlc.arg(name)
+      AND us2.expected_size = sqlc.arg(expected_size)
+      AND us2.encryption = sqlc.arg(encryption)
+      AND us2.conflict_policy = 'replace'
+      AND us2.expires_at > now()
+      AND us2.state = 'open'
+      AND us2.mime_type IS NOT DISTINCT FROM sqlc.narg(mime_type)::text
+      AND (
+        NOT sqlc.arg(has_mod_time)::boolean
+        OR abs(extract(epoch FROM (us2.mod_time - sqlc.arg(mod_time)::timestamptz))) <= 1
+      )
+) AS resumable_sessions
 ORDER BY created_at DESC, id DESC;
 
 -- name: GetUploadPart :one
@@ -381,7 +402,16 @@ WHERE part.upload_id = cleanup_part.upload_id
 SELECT *
 FROM /* TEMPLATE: schema */files
 WHERE user_id = sqlc.arg(user_id)
-  AND parent_id IS NOT DISTINCT FROM sqlc.narg(parent_id)::uuid
+  AND parent_id = sqlc.arg(parent_id)::uuid
+  AND name = sqlc.arg(name)
+  AND status = 'active'
+FOR UPDATE;
+
+-- name: LockUploadRootDestinationConflict :one
+SELECT *
+FROM /* TEMPLATE: schema */files
+WHERE user_id = sqlc.arg(user_id)
+  AND parent_id IS NULL
   AND name = sqlc.arg(name)
   AND status = 'active'
 FOR UPDATE;

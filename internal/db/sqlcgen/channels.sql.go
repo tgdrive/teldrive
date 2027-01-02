@@ -65,7 +65,11 @@ func (q *Queries) ClearSelectedChannel(ctx context.Context, userID int64) error 
 
 const countChannelReferences = `-- name: CountChannelReferences :one
 SELECT (
-    (SELECT count(*) FROM /* TEMPLATE: schema */file_parts fp WHERE fp.channel_id = $1) +
+    COALESCE((
+        SELECT cpc.part_count
+        FROM /* TEMPLATE: schema */channel_part_counts cpc
+        WHERE cpc.channel_id = $1
+    ), 0) +
     (SELECT count(*) FROM /* TEMPLATE: schema */upload_parts up WHERE up.channel_id = $1)
 )::bigint AS reference_count
 `
@@ -78,24 +82,34 @@ func (q *Queries) CountChannelReferences(ctx context.Context, targetChannelID in
 }
 
 const countChannelStoredMessages = `-- name: CountChannelStoredMessages :one
-SELECT count(*)::bigint
-FROM (
-    SELECT fp.channel_id, fp.message_id
-    FROM /* TEMPLATE: schema */file_parts fp
-    WHERE fp.channel_id = $1
-    UNION
-    SELECT up.channel_id, up.message_id
-    FROM /* TEMPLATE: schema */upload_parts up
-    WHERE up.channel_id = $1
-      AND message_id IS NOT NULL
-) AS stored_messages
+SELECT (
+    COALESCE((
+        SELECT cpc.part_count
+        FROM /* TEMPLATE: schema */channel_part_counts cpc
+        WHERE cpc.channel_id = $1
+    ), 0) +
+    COALESCE((
+        SELECT count(*)
+        FROM /* TEMPLATE: schema */upload_parts up
+        LEFT JOIN LATERAL (
+            SELECT 1 AS found
+            FROM /* TEMPLATE: schema */file_parts fp
+            WHERE fp.channel_id = up.channel_id
+              AND fp.message_id = up.message_id
+            LIMIT 1
+        ) existing ON true
+        WHERE up.channel_id = $1
+          AND up.message_id IS NOT NULL
+          AND existing.found IS NULL
+    ), 0)
+)::bigint AS stored_messages
 `
 
 func (q *Queries) CountChannelStoredMessages(ctx context.Context, targetChannelID int64) (int64, error) {
 	row := q.db.QueryRow(ctx, countChannelStoredMessages, targetChannelID)
-	var column_1 int64
-	err := row.Scan(&column_1)
-	return column_1, err
+	var stored_messages int64
+	err := row.Scan(&stored_messages)
+	return stored_messages, err
 }
 
 const createChannel = `-- name: CreateChannel :one

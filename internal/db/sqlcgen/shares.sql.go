@@ -454,29 +454,25 @@ func (q *Queries) ListFileShares(ctx context.Context, arg ListFileSharesParams) 
 }
 
 const listShared = `-- name: ListShared :many
+WITH shared_file_ids AS (
+  SELECT g.file_id
+  FROM /* TEMPLATE: schema */file_access_grants g
+  WHERE g.owner_id = $1
+    AND g.revoked_at IS NULL
+    AND (g.expires_at IS NULL OR g.expires_at > now())
+  UNION
+  SELECT fs.file_id
+  FROM /* TEMPLATE: schema */file_shares fs
+  WHERE fs.owner_id = $1
+    AND fs.revoked_at IS NULL
+    AND (fs.expires_at IS NULL OR fs.expires_at > now())
+    AND (fs.max_downloads IS NULL OR fs.download_count < fs.max_downloads)
+)
 SELECT f.id, f.user_id, f.parent_id, f.name, f.kind, f.mime_type, f.size, f.hash_algorithm, f.hash_value, f.encryption, f.encryption_key_version, f.status, f.mod_time, f.generation, f.created_at, f.updated_at, f.deleted_at
-FROM /* TEMPLATE: schema */files f
+FROM shared_file_ids s
+JOIN /* TEMPLATE: schema */files f ON f.id = s.file_id
 WHERE f.user_id = $1
   AND f.status = 'active'
-  AND (
-    EXISTS (
-      SELECT 1
-      FROM /* TEMPLATE: schema */file_access_grants g
-      WHERE g.owner_id = f.user_id
-        AND g.file_id = f.id
-        AND g.revoked_at IS NULL
-        AND (g.expires_at IS NULL OR g.expires_at > now())
-    )
-    OR EXISTS (
-      SELECT 1
-      FROM /* TEMPLATE: schema */file_shares fs
-      WHERE fs.owner_id = f.user_id
-        AND fs.file_id = f.id
-        AND fs.revoked_at IS NULL
-        AND (fs.expires_at IS NULL OR fs.expires_at > now())
-        AND (fs.max_downloads IS NULL OR fs.download_count < fs.max_downloads)
-    )
-  )
 ORDER BY f.updated_at DESC, f.id DESC
 LIMIT $2
 `

@@ -74,8 +74,7 @@ type Querier interface {
 	GetPublicFileByID(ctx context.Context, fileID pgtype.UUID) (*File, error)
 	GetSelectedChannel(ctx context.Context, userID int64) (*Channel, error)
 	GetSessionByRefreshTokenHash(ctx context.Context, refreshTokenHash []byte) (*Session, error)
-	GetStorageCleanupStatistics(ctx context.Context, userID int64) (*GetStorageCleanupStatisticsRow, error)
-	GetStorageDashboardTotals(ctx context.Context, userID int64) (*GetStorageDashboardTotalsRow, error)
+	GetStorageDashboard(ctx context.Context, arg GetStorageDashboardParams) (*GetStorageDashboardRow, error)
 	GetStoredUploadPartSummary(ctx context.Context, uploadID pgtype.UUID) (*GetStoredUploadPartSummaryRow, error)
 	GetTelegramLoginFlow(ctx context.Context, id pgtype.UUID) (*TelegramLoginFlow, error)
 	GetTelegramLoginFlowForUpdate(ctx context.Context, id pgtype.UUID) (*TelegramLoginFlow, error)
@@ -125,13 +124,10 @@ type Querier interface {
 	// A search over the whole drive needs no walk: user_id already limits the rows.
 	// A folder search walks folders only, never every file below them.
 	ListFilesAdvanced(ctx context.Context, arg ListFilesAdvancedParams) ([]*File, error)
-	ListRecentStorageActivity(ctx context.Context, arg ListRecentStorageActivityParams) ([]*ListRecentStorageActivityRow, error)
 	ListReferencedMessageIDs(ctx context.Context, arg ListReferencedMessageIDsParams) ([]int64, error)
 	ListSessions(ctx context.Context, arg ListSessionsParams) ([]*Session, error)
 	ListShared(ctx context.Context, arg ListSharedParams) ([]*File, error)
 	ListSharedWithMe(ctx context.Context, arg ListSharedWithMeParams) ([]*ListSharedWithMeRow, error)
-	ListStorageChannelStatistics(ctx context.Context, userID int64) ([]*ListStorageChannelStatisticsRow, error)
-	ListStorageGrowth(ctx context.Context, userID int64) ([]*ListStorageGrowthRow, error)
 	ListStoredUploadPartHashes(ctx context.Context, uploadID pgtype.UUID) ([][]byte, error)
 	ListTrashedRootsBefore(ctx context.Context, deletedBefore pgtype.Timestamptz) ([]*ListTrashedRootsBeforeRow, error)
 	ListUploadDailyStatistics(ctx context.Context, arg ListUploadDailyStatisticsParams) ([]*ListUploadDailyStatisticsRow, error)
@@ -148,7 +144,9 @@ type Querier interface {
 	LockActiveDestinationEntries(ctx context.Context, arg LockActiveDestinationEntriesParams) ([]*LockActiveDestinationEntriesRow, error)
 	LockActiveFiles(ctx context.Context, arg LockActiveFilesParams) ([]*File, error)
 	LockActiveFolder(ctx context.Context, arg LockActiveFolderParams) (*File, error)
+	LockActiveRootDestinationEntries(ctx context.Context, userID int64) ([]*LockActiveRootDestinationEntriesRow, error)
 	LockUploadDestinationConflict(ctx context.Context, arg LockUploadDestinationConflictParams) (*File, error)
+	LockUploadRootDestinationConflict(ctx context.Context, arg LockUploadRootDestinationConflictParams) (*File, error)
 	LockUploadSessionForCompletion(ctx context.Context, arg LockUploadSessionForCompletionParams) (*UploadSession, error)
 	MarkActiveFileDeletionPendingForReplace(ctx context.Context, arg MarkActiveFileDeletionPendingForReplaceParams) (int64, error)
 	MarkAllTrashedDeletionPending(ctx context.Context, userID int64) (int64, error)
@@ -187,7 +185,7 @@ type Querier interface {
 	RevokeSession(ctx context.Context, arg RevokeSessionParams) (int64, error)
 	RevokeSharesForFileSubtree(ctx context.Context, arg RevokeSharesForFileSubtreeParams) error
 	RevokeSharesForFileSubtrees(ctx context.Context, arg RevokeSharesForFileSubtreesParams) error
-	// Carry each folder's own total up to its ancestors, so only folders recurse.
+	// Carry each folder's own total up to its ancestors using only folder rows.
 	RollupFolderSizes(ctx context.Context) (int64, error)
 	RotateSessionRefreshToken(ctx context.Context, arg RotateSessionRefreshTokenParams) (*Session, error)
 	SearchUsersForShare(ctx context.Context, arg SearchUsersForShareParams) ([]*User, error)

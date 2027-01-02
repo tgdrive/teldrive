@@ -196,9 +196,17 @@ func (s *Service) Copy(ctx context.Context, in CopyInput) (*sqlcgen.File, error)
 		compensate()
 		return nil, fmt.Errorf("lock copy destination: %w", err)
 	}
-	conflict, conflictErr := queries.LockUploadDestinationConflict(ctx, sqlcgen.LockUploadDestinationConflictParams{
-		UserID: in.UserID, ParentID: dbtypes.OptionalUUID(in.ParentID), Name: rootName,
-	})
+	var conflict *sqlcgen.File
+	var conflictErr error
+	if in.ParentID != nil {
+		conflict, conflictErr = queries.LockUploadDestinationConflict(ctx, sqlcgen.LockUploadDestinationConflictParams{
+			UserID: in.UserID, ParentID: dbtypes.UUID(*in.ParentID), Name: rootName,
+		})
+	} else {
+		conflict, conflictErr = queries.LockUploadRootDestinationConflict(ctx, sqlcgen.LockUploadRootDestinationConflictParams{
+			UserID: in.UserID, Name: rootName,
+		})
+	}
 	if conflictErr != nil && !errors.Is(conflictErr, pgx.ErrNoRows) {
 		compensate()
 		return nil, fmt.Errorf("check copy destination conflict: %w", conflictErr)

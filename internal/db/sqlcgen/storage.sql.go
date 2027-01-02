@@ -7,259 +7,214 @@ package sqlcgen
 
 import (
 	"context"
-
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const getStorageCleanupStatistics = `-- name: GetStorageCleanupStatistics :one
+const getStorageDashboard = `-- name: GetStorageDashboard :one
+WITH category_stats AS (
+    SELECT
+        ucs.category,
+        ucs.total_files,
+        ucs.total_size
+    FROM /* TEMPLATE: schema */user_category_stats ucs
+    WHERE ucs.user_id = $1
+), active_totals AS (
+    SELECT
+        COALESCE(sum(cs.total_size), 0)::bigint AS logical_bytes,
+        COALESCE(sum(cs.total_files), 0)::bigint AS active_files
+    FROM category_stats cs
+), trashed_files AS (
+    SELECT
+        f.id,
+        f.kind,
+        f.size
+    FROM /* TEMPLATE: schema */files f
+    WHERE f.user_id = $1
+      AND f.status = 'trashed'
+), trashed_summary AS (
+    SELECT
+        count(*) FILTER (WHERE tf.kind = 'file')::bigint AS trashed_files,
+        COALESCE(sum(tf.size) FILTER (WHERE tf.kind = 'file'), 0)::bigint AS trash_bytes
+    FROM trashed_files tf
+), stale_sessions AS (
+    SELECT us.id
+    FROM /* TEMPLATE: schema */upload_sessions us
+    WHERE us.user_id = $1
+      AND us.state IN ('open', 'completing')
+      AND us.expires_at <= now()
+), days AS (
+    SELECT generate_series(
+        date_trunc('day', now()) - interval '89 days',
+        date_trunc('day', now()),
+        interval '1 day'
+    )::date AS day
+), daily_growth AS (
+    SELECT
+        f.created_at::date AS day,
+        COALESCE(sum(f.size), 0)::bigint AS bytes
+    FROM /* TEMPLATE: schema */files f
+    WHERE f.user_id = $1
+      AND f.kind = 'file'
+      AND f.status = 'active'
+      AND f.created_at >= (date_trunc('day', now()) - interval '89 days')
+    GROUP BY 1
+), growth_baseline AS (
+    SELECT (
+        active_totals.logical_bytes - COALESCE((SELECT sum(dg.bytes) FROM daily_growth dg), 0)
+    )::bigint AS bytes
+    FROM active_totals
+), growth_points AS (
+    SELECT
+        days.day,
+        COALESCE(dg.bytes, 0)::bigint AS added_bytes,
+        (
+            growth_baseline.bytes + sum(COALESCE(dg.bytes, 0)) OVER (ORDER BY days.day)
+        )::bigint AS logical_bytes
+    FROM days
+    CROSS JOIN growth_baseline
+    LEFT JOIN daily_growth dg ON dg.day = days.day
+)
 SELECT
+    active_totals.logical_bytes,
+    active_totals.active_files,
+    (
+        SELECT count(*)::bigint
+        FROM /* TEMPLATE: schema */files f
+        WHERE f.user_id = $1
+          AND f.kind = 'folder'
+          AND f.status = 'active'
+    ) AS active_folders,
+    trashed_summary.trashed_files,
+    trashed_summary.trash_bytes,
     COALESCE((
         SELECT sum(fp.stored_size)
         FROM /* TEMPLATE: schema */file_parts fp
-        JOIN /* TEMPLATE: schema */files f ON f.id = fp.file_id
-        WHERE f.user_id = $1
-          AND f.kind = 'file'
-          AND f.status = 'trashed'
-    ), 0)::bigint AS trash_bytes,
+        JOIN trashed_files tf ON tf.id = fp.file_id
+        WHERE tf.kind = 'file'
+    ), 0)::bigint AS cleanup_trash_bytes,
     COALESCE((
         SELECT sum(up.stored_size)
         FROM /* TEMPLATE: schema */upload_parts up
-        JOIN /* TEMPLATE: schema */upload_sessions us ON us.id = up.upload_id
-        WHERE us.user_id = $1
-          AND us.state IN ('open', 'completing')
-          AND us.expires_at <= now()
-          AND up.state = 'stored'
+        JOIN stale_sessions ss ON ss.id = up.upload_id
+        WHERE up.state = 'stored'
     ), 0)::bigint AS stale_upload_bytes,
+    (
+        SELECT count(*)::bigint
+        FROM stale_sessions
+    ) AS stale_uploads,
     COALESCE((
-        SELECT count(*)
-        FROM /* TEMPLATE: schema */upload_sessions us
-        WHERE us.user_id = $1
-          AND us.state IN ('open', 'completing')
-          AND us.expires_at <= now()
-    ), 0)::bigint AS stale_uploads
+        SELECT jsonb_agg(
+            jsonb_build_object(
+                'day', to_char(gp.day, 'YYYY-MM-DD'),
+                'added_bytes', gp.added_bytes,
+                'logical_bytes', gp.logical_bytes
+            ) ORDER BY gp.day
+        )
+        FROM growth_points gp
+    ), '[]'::jsonb)::jsonb AS growth,
+    COALESCE((
+        SELECT jsonb_agg(
+            jsonb_build_object(
+                'category', cs.category,
+                'total_files', cs.total_files,
+                'total_size', cs.total_size
+            ) ORDER BY cs.category
+        )
+        FROM category_stats cs
+        WHERE cs.total_files > 0
+    ), '[]'::jsonb)::jsonb AS categories,
+    COALESCE((
+        SELECT jsonb_agg(
+            jsonb_build_object(
+                'channel_id', ch.channel_id,
+                'name', ch.name,
+                'selected', ch.selected,
+                'health', ch.health,
+                'last_checked_at', ch.last_checked_at,
+                'part_count', ch.part_count,
+                'stored_bytes', ch.stored_bytes
+            ) ORDER BY ch.selected DESC, ch.stored_bytes DESC, ch.channel_id
+        )
+        FROM (
+            SELECT
+                c.channel_id,
+                c.name,
+                c.selected,
+                c.health::text AS health,
+                c.last_checked_at,
+                COALESCE(ucs.part_count, 0)::bigint AS part_count,
+                COALESCE(ucs.stored_bytes, 0)::bigint AS stored_bytes
+            FROM /* TEMPLATE: schema */channels c
+            LEFT JOIN /* TEMPLATE: schema */user_channel_storage_stats ucs
+                ON ucs.user_id = c.user_id
+               AND ucs.channel_id = c.channel_id
+            WHERE c.user_id = $1
+        ) ch
+    ), '[]'::jsonb)::jsonb AS channels,
+    COALESCE((
+        SELECT jsonb_agg(
+            jsonb_build_object(
+                'id', act.id,
+                'event_type', act.event_type,
+                'resource_type', act.resource_type,
+                'resource_id', act.resource_id,
+                'payload', act.payload,
+                'occurred_at', act.occurred_at
+            ) ORDER BY act.id DESC
+        )
+        FROM (
+            SELECT id, event_type, resource_type, resource_id, payload, occurred_at
+            FROM /* TEMPLATE: schema */user_events
+            WHERE user_id = $1
+              AND event_type IN (
+                'file.created', 'file.trashed', 'file.restored', 'file.purged',
+                'upload.completed', 'upload.aborted', 'upload.expired',
+                'share.created', 'share.deleted',
+                'channel.created', 'channel.updated', 'channel.deleted'
+              )
+            ORDER BY id DESC
+            LIMIT $2
+        ) act
+    ), '[]'::jsonb)::jsonb AS activity
+FROM active_totals
+CROSS JOIN trashed_summary
 `
 
-type GetStorageCleanupStatisticsRow struct {
-	TrashBytes       int64 `json:"trash_bytes"`
-	StaleUploadBytes int64 `json:"stale_upload_bytes"`
-	StaleUploads     int64 `json:"stale_uploads"`
+type GetStorageDashboardParams struct {
+	UserID        int64 `json:"user_id"`
+	ActivityLimit int32 `json:"activity_limit"`
 }
 
-func (q *Queries) GetStorageCleanupStatistics(ctx context.Context, userID int64) (*GetStorageCleanupStatisticsRow, error) {
-	row := q.db.QueryRow(ctx, getStorageCleanupStatistics, userID)
-	var i GetStorageCleanupStatisticsRow
-	err := row.Scan(&i.TrashBytes, &i.StaleUploadBytes, &i.StaleUploads)
-	return &i, err
+type GetStorageDashboardRow struct {
+	LogicalBytes      int64  `json:"logical_bytes"`
+	ActiveFiles       int64  `json:"active_files"`
+	ActiveFolders     int64  `json:"active_folders"`
+	TrashedFiles      int64  `json:"trashed_files"`
+	TrashBytes        int64  `json:"trash_bytes"`
+	CleanupTrashBytes int64  `json:"cleanup_trash_bytes"`
+	StaleUploadBytes  int64  `json:"stale_upload_bytes"`
+	StaleUploads      int64  `json:"stale_uploads"`
+	Growth            []byte `json:"growth"`
+	Categories        []byte `json:"categories"`
+	Channels          []byte `json:"channels"`
+	Activity          []byte `json:"activity"`
 }
 
-const getStorageDashboardTotals = `-- name: GetStorageDashboardTotals :one
-SELECT
-    COALESCE(sum(f.size) FILTER (WHERE f.kind = 'file' AND f.status = 'active'), 0)::bigint AS logical_bytes,
-    count(*) FILTER (WHERE f.kind = 'file' AND f.status = 'active')::bigint AS active_files,
-    count(*) FILTER (WHERE f.kind = 'folder' AND f.status = 'active')::bigint AS active_folders,
-    count(*) FILTER (WHERE f.kind = 'file' AND f.status = 'trashed')::bigint AS trashed_files,
-    COALESCE(sum(f.size) FILTER (WHERE f.kind = 'file' AND f.status = 'trashed'), 0)::bigint AS trash_bytes
-FROM /* TEMPLATE: schema */files f
-WHERE f.user_id = $1
-`
-
-type GetStorageDashboardTotalsRow struct {
-	LogicalBytes  int64 `json:"logical_bytes"`
-	ActiveFiles   int64 `json:"active_files"`
-	ActiveFolders int64 `json:"active_folders"`
-	TrashedFiles  int64 `json:"trashed_files"`
-	TrashBytes    int64 `json:"trash_bytes"`
-}
-
-func (q *Queries) GetStorageDashboardTotals(ctx context.Context, userID int64) (*GetStorageDashboardTotalsRow, error) {
-	row := q.db.QueryRow(ctx, getStorageDashboardTotals, userID)
-	var i GetStorageDashboardTotalsRow
+func (q *Queries) GetStorageDashboard(ctx context.Context, arg GetStorageDashboardParams) (*GetStorageDashboardRow, error) {
+	row := q.db.QueryRow(ctx, getStorageDashboard, arg.UserID, arg.ActivityLimit)
+	var i GetStorageDashboardRow
 	err := row.Scan(
 		&i.LogicalBytes,
 		&i.ActiveFiles,
 		&i.ActiveFolders,
 		&i.TrashedFiles,
 		&i.TrashBytes,
+		&i.CleanupTrashBytes,
+		&i.StaleUploadBytes,
+		&i.StaleUploads,
+		&i.Growth,
+		&i.Categories,
+		&i.Channels,
+		&i.Activity,
 	)
 	return &i, err
-}
-
-const listRecentStorageActivity = `-- name: ListRecentStorageActivity :many
-SELECT id, event_type, resource_type, resource_id, payload, occurred_at
-FROM /* TEMPLATE: schema */user_events
-WHERE user_id = $1
-  AND event_type IN (
-    'file.created', 'file.trashed', 'file.restored', 'file.purged',
-    'upload.completed', 'upload.aborted', 'upload.expired',
-    'share.created', 'share.deleted',
-    'channel.created', 'channel.updated', 'channel.deleted'
-  )
-ORDER BY id DESC
-LIMIT $2
-`
-
-type ListRecentStorageActivityParams struct {
-	UserID        int64 `json:"user_id"`
-	ActivityLimit int32 `json:"activity_limit"`
-}
-
-type ListRecentStorageActivityRow struct {
-	ID           int64              `json:"id"`
-	EventType    string             `json:"event_type"`
-	ResourceType string             `json:"resource_type"`
-	ResourceID   pgtype.Text        `json:"resource_id"`
-	Payload      []byte             `json:"payload"`
-	OccurredAt   pgtype.Timestamptz `json:"occurred_at"`
-}
-
-func (q *Queries) ListRecentStorageActivity(ctx context.Context, arg ListRecentStorageActivityParams) ([]*ListRecentStorageActivityRow, error) {
-	rows, err := q.db.Query(ctx, listRecentStorageActivity, arg.UserID, arg.ActivityLimit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []*ListRecentStorageActivityRow{}
-	for rows.Next() {
-		var i ListRecentStorageActivityRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.EventType,
-			&i.ResourceType,
-			&i.ResourceID,
-			&i.Payload,
-			&i.OccurredAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, &i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listStorageChannelStatistics = `-- name: ListStorageChannelStatistics :many
-SELECT
-    c.channel_id,
-    c.name,
-    c.selected,
-    c.health::text AS health,
-    c.last_checked_at,
-    COALESCE(usage.part_count, 0)::bigint AS part_count,
-    COALESCE(usage.stored_bytes, 0)::bigint AS stored_bytes
-FROM /* TEMPLATE: schema */channels c
-LEFT JOIN (
-    -- Add up the parts before joining channels, so the scan can run in parallel
-    -- and the grouping handles one key instead of every channel column.
-    SELECT fp.channel_id, count(*) AS part_count, sum(fp.stored_size) AS stored_bytes
-    FROM /* TEMPLATE: schema */file_parts fp
-    JOIN /* TEMPLATE: schema */files f ON f.id = fp.file_id
-    WHERE f.user_id = $1
-      AND f.status = 'active'
-    GROUP BY fp.channel_id
-) usage ON usage.channel_id = c.channel_id
-WHERE c.user_id = $1
-ORDER BY c.selected DESC, stored_bytes DESC, c.channel_id
-`
-
-type ListStorageChannelStatisticsRow struct {
-	ChannelID     int64              `json:"channel_id"`
-	Name          string             `json:"name"`
-	Selected      bool               `json:"selected"`
-	Health        string             `json:"health"`
-	LastCheckedAt pgtype.Timestamptz `json:"last_checked_at"`
-	PartCount     int64              `json:"part_count"`
-	StoredBytes   int64              `json:"stored_bytes"`
-}
-
-func (q *Queries) ListStorageChannelStatistics(ctx context.Context, userID int64) ([]*ListStorageChannelStatisticsRow, error) {
-	rows, err := q.db.Query(ctx, listStorageChannelStatistics, userID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []*ListStorageChannelStatisticsRow{}
-	for rows.Next() {
-		var i ListStorageChannelStatisticsRow
-		if err := rows.Scan(
-			&i.ChannelID,
-			&i.Name,
-			&i.Selected,
-			&i.Health,
-			&i.LastCheckedAt,
-			&i.PartCount,
-			&i.StoredBytes,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, &i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listStorageGrowth = `-- name: ListStorageGrowth :many
-WITH days AS (
-    SELECT generate_series(
-        date_trunc('day', now()) - interval '89 days',
-        date_trunc('day', now()),
-        interval '1 day'
-    )::date AS day
-), daily AS (
-    SELECT
-        f.created_at::date AS day,
-        COALESCE(sum(f.size), 0)::bigint AS added_bytes
-    FROM /* TEMPLATE: schema */files f
-    WHERE f.user_id = $1
-      AND f.kind = 'file'
-      AND f.status = 'active'
-      AND f.created_at >= date_trunc('day', now()) - interval '89 days'
-    GROUP BY f.created_at::date
-), baseline AS (
-    SELECT COALESCE(sum(f.size), 0)::bigint AS bytes
-    FROM /* TEMPLATE: schema */files f
-    WHERE f.user_id = $1
-      AND f.kind = 'file'
-      AND f.status = 'active'
-      AND f.created_at < date_trunc('day', now()) - interval '89 days'
-)
-SELECT
-    days.day,
-    COALESCE(daily.added_bytes, 0)::bigint AS added_bytes,
-    (
-        baseline.bytes + sum(COALESCE(daily.added_bytes, 0)) OVER (ORDER BY days.day)
-    )::bigint AS logical_bytes
-FROM days
-CROSS JOIN baseline
-LEFT JOIN daily USING (day)
-ORDER BY days.day
-`
-
-type ListStorageGrowthRow struct {
-	Day          pgtype.Date `json:"day"`
-	AddedBytes   int64       `json:"added_bytes"`
-	LogicalBytes int64       `json:"logical_bytes"`
-}
-
-func (q *Queries) ListStorageGrowth(ctx context.Context, userID int64) ([]*ListStorageGrowthRow, error) {
-	rows, err := q.db.Query(ctx, listStorageGrowth, userID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []*ListStorageGrowthRow{}
-	for rows.Next() {
-		var i ListStorageGrowthRow
-		if err := rows.Scan(&i.Day, &i.AddedBytes, &i.LogicalBytes); err != nil {
-			return nil, err
-		}
-		items = append(items, &i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }

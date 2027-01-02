@@ -230,21 +230,40 @@ FROM /* TEMPLATE: schema */file_parts
 WHERE file_id = sqlc.arg(file_id);
 
 -- name: ResolveActiveChildFolder :one
-SELECT id
-FROM /* TEMPLATE: schema */files
-WHERE user_id = sqlc.arg(user_id)
-  AND parent_id IS NOT DISTINCT FROM sqlc.narg(parent_id)::uuid
-  AND name = sqlc.arg(name)
-  AND kind = 'folder'
-  AND status = 'active';
+SELECT f1.id
+FROM /* TEMPLATE: schema */files f1
+WHERE sqlc.narg(parent_id)::uuid IS NOT NULL
+  AND f1.user_id = sqlc.arg(user_id)
+  AND f1.parent_id = sqlc.narg(parent_id)::uuid
+  AND f1.name = sqlc.arg(name)
+  AND f1.kind = 'folder'
+  AND f1.status = 'active'
+UNION ALL
+SELECT f2.id
+FROM /* TEMPLATE: schema */files f2
+WHERE sqlc.narg(parent_id)::uuid IS NULL
+  AND f2.user_id = sqlc.arg(user_id)
+  AND f2.parent_id IS NULL
+  AND f2.name = sqlc.arg(name)
+  AND f2.kind = 'folder'
+  AND f2.status = 'active';
 
 -- name: ResolveActiveChild :one
-SELECT *
-FROM /* TEMPLATE: schema */files
-WHERE user_id = sqlc.arg(user_id)
-  AND parent_id IS NOT DISTINCT FROM sqlc.narg(parent_id)::uuid
-  AND name = sqlc.arg(name)
-  AND status = 'active';
+SELECT f1.*
+FROM /* TEMPLATE: schema */files f1
+WHERE sqlc.narg(parent_id)::uuid IS NOT NULL
+  AND f1.user_id = sqlc.arg(user_id)
+  AND f1.parent_id = sqlc.narg(parent_id)::uuid
+  AND f1.name = sqlc.arg(name)
+  AND f1.status = 'active'
+UNION ALL
+SELECT f2.*
+FROM /* TEMPLATE: schema */files f2
+WHERE sqlc.narg(parent_id)::uuid IS NULL
+  AND f2.user_id = sqlc.arg(user_id)
+  AND f2.parent_id IS NULL
+  AND f2.name = sqlc.arg(name)
+  AND f2.status = 'active';
 
 -- name: ListFilesAdvanced :many
 -- A search over the whole drive needs no walk: user_id already limits the rows.
@@ -429,45 +448,31 @@ LEFT JOIN /* TEMPLATE: schema */files node ON node.id = a.ancestor_id AND node.u
 GROUP BY a.listed_id;
 
 -- name: ListFileCategoryStatistics :many
-SELECT category, count(*)::bigint AS total_files, COALESCE(sum(size), 0)::bigint AS total_size
-FROM (
-  SELECT CASE
-    WHEN lower(COALESCE(f.mime_type, '')) LIKE 'image/%' THEN 'image'
-    WHEN lower(COALESCE(f.mime_type, '')) LIKE 'audio/%' THEN 'audio'
-    WHEN lower(COALESCE(f.mime_type, '')) LIKE 'video/%' THEN 'video'
-    WHEN lower(COALESCE(f.mime_type, '')) LIKE 'text/%'
-      OR lower(COALESCE(f.mime_type, '')) IN (
-        'application/pdf', 'application/json', 'application/xml',
-        'application/msword', 'application/rtf',
-        'application/vnd.ms-excel', 'application/vnd.ms-powerpoint',
-        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        'application/vnd.openxmlformats-officedocument.presentationml.presentation'
-      ) THEN 'document'
-    WHEN lower(COALESCE(f.mime_type, '')) IN (
-        'application/zip', 'application/x-rar-compressed', 'application/x-7z-compressed',
-        'application/x-tar', 'application/gzip', 'application/x-bzip2', 'application/x-xz'
-      ) OR lower(f.name) ~ '\.(zip|rar|7z|tar|gz|tgz|bz2|xz)$' THEN 'archive'
-    ELSE 'other'
-  END AS category, f.size
-  FROM /* TEMPLATE: schema */files f
-  WHERE f.user_id = sqlc.arg(user_id)
-    AND f.kind = 'file'
-    AND f.status = 'active'
-) categorized
-GROUP BY category
+SELECT
+  category,
+  total_files,
+  total_size
+FROM /* TEMPLATE: schema */user_category_stats
+WHERE user_id = sqlc.arg(user_id)
+  AND total_files > 0
 ORDER BY category;
 
 -- name: GetDriveStatistics :one
+WITH active_files AS (
+  SELECT
+    COALESCE(sum(ucs.total_files), 0)::bigint AS total_files,
+    COALESCE(sum(ucs.total_size), 0)::bigint AS total_bytes
+  FROM /* TEMPLATE: schema */user_category_stats ucs
+  WHERE ucs.user_id = sqlc.arg(user_id)
+)
 SELECT
-  count(*) FILTER (WHERE kind = 'file' AND status = 'active')::bigint AS total_files,
-  count(*) FILTER (WHERE kind = 'folder' AND status = 'active')::bigint AS total_folders,
-  COALESCE(sum(size) FILTER (WHERE kind = 'file' AND status = 'active'), 0)::bigint AS total_bytes,
-  count(*) FILTER (WHERE status = 'trashed')::bigint AS trashed_files,
-  (SELECT count(*)::bigint FROM /* TEMPLATE: schema */file_shares WHERE owner_id = sqlc.arg(user_id) AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now())) AS active_shares,
-  (SELECT count(*)::bigint FROM /* TEMPLATE: schema */upload_sessions WHERE user_id = sqlc.arg(user_id) AND state IN ('open', 'completing')) AS open_uploads
-FROM /* TEMPLATE: schema */files
-WHERE user_id = sqlc.arg(user_id);
+  active_files.total_files,
+  (SELECT count(*)::bigint FROM /* TEMPLATE: schema */files f WHERE f.user_id = sqlc.arg(user_id) AND f.kind = 'folder' AND f.status = 'active') AS total_folders,
+  active_files.total_bytes,
+  (SELECT count(*)::bigint FROM /* TEMPLATE: schema */files f WHERE f.user_id = sqlc.arg(user_id) AND f.status = 'trashed') AS trashed_files,
+  (SELECT count(*)::bigint FROM /* TEMPLATE: schema */file_shares fs WHERE fs.owner_id = sqlc.arg(user_id) AND fs.revoked_at IS NULL AND (fs.expires_at IS NULL OR fs.expires_at > now())) AS active_shares,
+  (SELECT count(*)::bigint FROM /* TEMPLATE: schema */upload_sessions us WHERE us.user_id = sqlc.arg(user_id) AND us.state IN ('open', 'completing')) AS open_uploads
+FROM active_files;
 
 -- name: LockActiveFiles :many
 SELECT *
@@ -490,7 +495,15 @@ FOR UPDATE;
 SELECT id, name
 FROM /* TEMPLATE: schema */files
 WHERE user_id = sqlc.arg(user_id)
-  AND parent_id IS NOT DISTINCT FROM sqlc.narg(parent_id)::uuid
+  AND parent_id = sqlc.arg(parent_id)::uuid
+  AND status = 'active'
+FOR UPDATE;
+
+-- name: LockActiveRootDestinationEntries :many
+SELECT id, name
+FROM /* TEMPLATE: schema */files
+WHERE user_id = sqlc.arg(user_id)
+  AND parent_id IS NULL
   AND status = 'active'
 FOR UPDATE;
 
@@ -599,12 +612,21 @@ WHERE share.owner_id = sqlc.arg(user_id)
   AND share.file_id IN (SELECT target.id FROM target);
 
 -- name: ListActiveNames :many
-SELECT name
-FROM /* TEMPLATE: schema */files
-WHERE user_id = sqlc.arg(user_id)
-  AND parent_id IS NOT DISTINCT FROM sqlc.narg(parent_id)::uuid
-  AND status = 'active'
-  AND (sqlc.narg(exclude_id)::uuid IS NULL OR id <> sqlc.narg(exclude_id)::uuid);
+SELECT f1.name
+FROM /* TEMPLATE: schema */files f1
+WHERE sqlc.narg(parent_id)::uuid IS NOT NULL
+  AND f1.user_id = sqlc.arg(user_id)
+  AND f1.parent_id = sqlc.narg(parent_id)::uuid
+  AND f1.status = 'active'
+  AND (sqlc.narg(exclude_id)::uuid IS NULL OR f1.id <> sqlc.narg(exclude_id)::uuid)
+UNION ALL
+SELECT f2.name
+FROM /* TEMPLATE: schema */files f2
+WHERE sqlc.narg(parent_id)::uuid IS NULL
+  AND f2.user_id = sqlc.arg(user_id)
+  AND f2.parent_id IS NULL
+  AND f2.status = 'active'
+  AND (sqlc.narg(exclude_id)::uuid IS NULL OR f2.id <> sqlc.narg(exclude_id)::uuid);
 
 -- name: MoveFilesWithNames :many
 WITH arrays AS (
@@ -779,7 +801,7 @@ WITH RECURSIVE direct_totals AS (
     AND f.parent_id IS NOT NULL
   GROUP BY f.parent_id
 ),
--- Carry each folder's own total up to its ancestors, so only folders recurse.
+-- Carry each folder's own total up to its ancestors using only folder rows.
 carried AS (
   SELECT dt.id, dt.total
   FROM direct_totals dt
@@ -787,7 +809,8 @@ carried AS (
   SELECT f.parent_id, c.total
   FROM carried c
   JOIN /* TEMPLATE: schema */files f ON f.id = c.id
-  WHERE f.parent_id IS NOT NULL
+  WHERE f.kind = 'folder'
+    AND f.parent_id IS NOT NULL
 ),
 folder_totals AS (
   SELECT c.id, SUM(c.total)::bigint AS total
@@ -803,4 +826,5 @@ FROM (
   WHERE f.kind = 'folder'
 ) AS desired
 WHERE folder.id = desired.id
+  AND folder.kind = 'folder'
   AND folder.size IS DISTINCT FROM desired.total;

@@ -125,29 +125,25 @@ WHERE g.owner_id = sqlc.arg(owner_id)
 ORDER BY g.created_at DESC, g.id DESC;
 
 -- name: ListShared :many
+WITH shared_file_ids AS (
+  SELECT g.file_id
+  FROM /* TEMPLATE: schema */file_access_grants g
+  WHERE g.owner_id = sqlc.arg(owner_id)
+    AND g.revoked_at IS NULL
+    AND (g.expires_at IS NULL OR g.expires_at > now())
+  UNION
+  SELECT fs.file_id
+  FROM /* TEMPLATE: schema */file_shares fs
+  WHERE fs.owner_id = sqlc.arg(owner_id)
+    AND fs.revoked_at IS NULL
+    AND (fs.expires_at IS NULL OR fs.expires_at > now())
+    AND (fs.max_downloads IS NULL OR fs.download_count < fs.max_downloads)
+)
 SELECT f.*
-FROM /* TEMPLATE: schema */files f
+FROM shared_file_ids s
+JOIN /* TEMPLATE: schema */files f ON f.id = s.file_id
 WHERE f.user_id = sqlc.arg(owner_id)
   AND f.status = 'active'
-  AND (
-    EXISTS (
-      SELECT 1
-      FROM /* TEMPLATE: schema */file_access_grants g
-      WHERE g.owner_id = f.user_id
-        AND g.file_id = f.id
-        AND g.revoked_at IS NULL
-        AND (g.expires_at IS NULL OR g.expires_at > now())
-    )
-    OR EXISTS (
-      SELECT 1
-      FROM /* TEMPLATE: schema */file_shares fs
-      WHERE fs.owner_id = f.user_id
-        AND fs.file_id = f.id
-        AND fs.revoked_at IS NULL
-        AND (fs.expires_at IS NULL OR fs.expires_at > now())
-        AND (fs.max_downloads IS NULL OR fs.download_count < fs.max_downloads)
-    )
-  )
 ORDER BY f.updated_at DESC, f.id DESC
 LIMIT sqlc.arg(page_size);
 

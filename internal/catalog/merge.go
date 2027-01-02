@@ -30,9 +30,7 @@ func moveAndMerge(ctx context.Context, queries *sqlcgen.Queries, userID int64, s
 		if err := queries.AcquireAdvisoryTransactionLock(ctx, catalogDestinationLockID(userID, parentID)); err != nil {
 			return nil, err
 		}
-		entries, err := queries.LockActiveDestinationEntries(ctx, sqlcgen.LockActiveDestinationEntriesParams{
-			UserID: userID, ParentID: dbtypes.OptionalUUID(parentID),
-		})
+		entries, err := lockActiveDestinationEntries(ctx, queries, userID, parentID)
 		if err != nil {
 			return nil, err
 		}

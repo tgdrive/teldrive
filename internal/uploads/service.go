@@ -610,9 +610,17 @@ func prepareConflictPolicy(ctx context.Context, tx pgx.Tx, session *sqlcgen.Uplo
 		return nil, fmt.Errorf("lock upload destination: %w", err)
 	}
 
-	existing, err := queries.LockUploadDestinationConflict(ctx, sqlcgen.LockUploadDestinationConflictParams{
-		UserID: session.UserID, ParentID: session.ParentID, Name: session.Name,
-	})
+	var existing *sqlcgen.File
+	var err error
+	if session.ParentID.Valid {
+		existing, err = queries.LockUploadDestinationConflict(ctx, sqlcgen.LockUploadDestinationConflictParams{
+			UserID: session.UserID, ParentID: session.ParentID, Name: session.Name,
+		})
+	} else {
+		existing, err = queries.LockUploadRootDestinationConflict(ctx, sqlcgen.LockUploadRootDestinationConflictParams{
+			UserID: session.UserID, Name: session.Name,
+		})
+	}
 	hasConflict := err == nil
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return nil, fmt.Errorf("check upload destination conflict: %w", err)

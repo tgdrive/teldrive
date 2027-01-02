@@ -202,15 +202,21 @@ func (q *Queries) GetActiveFolderForUser(ctx context.Context, arg GetActiveFolde
 }
 
 const getDriveStatistics = `-- name: GetDriveStatistics :one
+WITH active_files AS (
+  SELECT
+    COALESCE(sum(ucs.total_files), 0)::bigint AS total_files,
+    COALESCE(sum(ucs.total_size), 0)::bigint AS total_bytes
+  FROM /* TEMPLATE: schema */user_category_stats ucs
+  WHERE ucs.user_id = $1
+)
 SELECT
-  count(*) FILTER (WHERE kind = 'file' AND status = 'active')::bigint AS total_files,
-  count(*) FILTER (WHERE kind = 'folder' AND status = 'active')::bigint AS total_folders,
-  COALESCE(sum(size) FILTER (WHERE kind = 'file' AND status = 'active'), 0)::bigint AS total_bytes,
-  count(*) FILTER (WHERE status = 'trashed')::bigint AS trashed_files,
-  (SELECT count(*)::bigint FROM /* TEMPLATE: schema */file_shares WHERE owner_id = $1 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now())) AS active_shares,
-  (SELECT count(*)::bigint FROM /* TEMPLATE: schema */upload_sessions WHERE user_id = $1 AND state IN ('open', 'completing')) AS open_uploads
-FROM /* TEMPLATE: schema */files
-WHERE user_id = $1
+  active_files.total_files,
+  (SELECT count(*)::bigint FROM /* TEMPLATE: schema */files f WHERE f.user_id = $1 AND f.kind = 'folder' AND f.status = 'active') AS total_folders,
+  active_files.total_bytes,
+  (SELECT count(*)::bigint FROM /* TEMPLATE: schema */files f WHERE f.user_id = $1 AND f.status = 'trashed') AS trashed_files,
+  (SELECT count(*)::bigint FROM /* TEMPLATE: schema */file_shares fs WHERE fs.owner_id = $1 AND fs.revoked_at IS NULL AND (fs.expires_at IS NULL OR fs.expires_at > now())) AS active_shares,
+  (SELECT count(*)::bigint FROM /* TEMPLATE: schema */upload_sessions us WHERE us.user_id = $1 AND us.state IN ('open', 'completing')) AS open_uploads
+FROM active_files
 `
 
 type GetDriveStatisticsRow struct {
@@ -386,22 +392,31 @@ func (q *Queries) InsertCopiedFiles(ctx context.Context, files []byte) ([]*File,
 }
 
 const listActiveNames = `-- name: ListActiveNames :many
-SELECT name
-FROM /* TEMPLATE: schema */files
-WHERE user_id = $1
-  AND parent_id IS NOT DISTINCT FROM $2::uuid
-  AND status = 'active'
-  AND ($3::uuid IS NULL OR id <> $3::uuid)
+SELECT f1.name
+FROM /* TEMPLATE: schema */files f1
+WHERE $1::uuid IS NOT NULL
+  AND f1.user_id = $2
+  AND f1.parent_id = $1::uuid
+  AND f1.status = 'active'
+  AND ($3::uuid IS NULL OR f1.id <> $3::uuid)
+UNION ALL
+SELECT f2.name
+FROM /* TEMPLATE: schema */files f2
+WHERE $1::uuid IS NULL
+  AND f2.user_id = $2
+  AND f2.parent_id IS NULL
+  AND f2.status = 'active'
+  AND ($3::uuid IS NULL OR f2.id <> $3::uuid)
 `
 
 type ListActiveNamesParams struct {
-	UserID    int64       `json:"user_id"`
 	ParentID  pgtype.UUID `json:"parent_id"`
+	UserID    int64       `json:"user_id"`
 	ExcludeID pgtype.UUID `json:"exclude_id"`
 }
 
 func (q *Queries) ListActiveNames(ctx context.Context, arg ListActiveNamesParams) ([]string, error) {
-	rows, err := q.db.Query(ctx, listActiveNames, arg.UserID, arg.ParentID, arg.ExcludeID)
+	rows, err := q.db.Query(ctx, listActiveNames, arg.ParentID, arg.UserID, arg.ExcludeID)
 	if err != nil {
 		return nil, err
 	}
@@ -461,33 +476,13 @@ func (q *Queries) ListFileAncestorIDs(ctx context.Context, arg ListFileAncestorI
 }
 
 const listFileCategoryStatistics = `-- name: ListFileCategoryStatistics :many
-SELECT category, count(*)::bigint AS total_files, COALESCE(sum(size), 0)::bigint AS total_size
-FROM (
-  SELECT CASE
-    WHEN lower(COALESCE(f.mime_type, '')) LIKE 'image/%' THEN 'image'
-    WHEN lower(COALESCE(f.mime_type, '')) LIKE 'audio/%' THEN 'audio'
-    WHEN lower(COALESCE(f.mime_type, '')) LIKE 'video/%' THEN 'video'
-    WHEN lower(COALESCE(f.mime_type, '')) LIKE 'text/%'
-      OR lower(COALESCE(f.mime_type, '')) IN (
-        'application/pdf', 'application/json', 'application/xml',
-        'application/msword', 'application/rtf',
-        'application/vnd.ms-excel', 'application/vnd.ms-powerpoint',
-        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        'application/vnd.openxmlformats-officedocument.presentationml.presentation'
-      ) THEN 'document'
-    WHEN lower(COALESCE(f.mime_type, '')) IN (
-        'application/zip', 'application/x-rar-compressed', 'application/x-7z-compressed',
-        'application/x-tar', 'application/gzip', 'application/x-bzip2', 'application/x-xz'
-      ) OR lower(f.name) ~ '\.(zip|rar|7z|tar|gz|tgz|bz2|xz)$' THEN 'archive'
-    ELSE 'other'
-  END AS category, f.size
-  FROM /* TEMPLATE: schema */files f
-  WHERE f.user_id = $1
-    AND f.kind = 'file'
-    AND f.status = 'active'
-) categorized
-GROUP BY category
+SELECT
+  category,
+  total_files,
+  total_size
+FROM /* TEMPLATE: schema */user_category_stats
+WHERE user_id = $1
+  AND total_files > 0
 ORDER BY category
 `
 
@@ -1241,7 +1236,7 @@ const lockActiveDestinationEntries = `-- name: LockActiveDestinationEntries :man
 SELECT id, name
 FROM /* TEMPLATE: schema */files
 WHERE user_id = $1
-  AND parent_id IS NOT DISTINCT FROM $2::uuid
+  AND parent_id = $2::uuid
   AND status = 'active'
 FOR UPDATE
 `
@@ -1366,6 +1361,40 @@ func (q *Queries) LockActiveFolder(ctx context.Context, arg LockActiveFolderPara
 		&i.DeletedAt,
 	)
 	return &i, err
+}
+
+const lockActiveRootDestinationEntries = `-- name: LockActiveRootDestinationEntries :many
+SELECT id, name
+FROM /* TEMPLATE: schema */files
+WHERE user_id = $1
+  AND parent_id IS NULL
+  AND status = 'active'
+FOR UPDATE
+`
+
+type LockActiveRootDestinationEntriesRow struct {
+	ID   pgtype.UUID `json:"id"`
+	Name string      `json:"name"`
+}
+
+func (q *Queries) LockActiveRootDestinationEntries(ctx context.Context, userID int64) ([]*LockActiveRootDestinationEntriesRow, error) {
+	rows, err := q.db.Query(ctx, lockActiveRootDestinationEntries, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []*LockActiveRootDestinationEntriesRow{}
+	for rows.Next() {
+		var i LockActiveRootDestinationEntriesRow
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const markAllTrashedDeletionPending = `-- name: MarkAllTrashedDeletionPending :execrows
@@ -1712,22 +1741,31 @@ func (q *Queries) RemoveFileBookmarks(ctx context.Context, arg RemoveFileBookmar
 }
 
 const resolveActiveChild = `-- name: ResolveActiveChild :one
-SELECT id, user_id, parent_id, name, kind, mime_type, size, hash_algorithm, hash_value, encryption, encryption_key_version, status, mod_time, generation, created_at, updated_at, deleted_at
-FROM /* TEMPLATE: schema */files
-WHERE user_id = $1
-  AND parent_id IS NOT DISTINCT FROM $2::uuid
-  AND name = $3
-  AND status = 'active'
+SELECT f1.id, f1.user_id, f1.parent_id, f1.name, f1.kind, f1.mime_type, f1.size, f1.hash_algorithm, f1.hash_value, f1.encryption, f1.encryption_key_version, f1.status, f1.mod_time, f1.generation, f1.created_at, f1.updated_at, f1.deleted_at
+FROM /* TEMPLATE: schema */files f1
+WHERE $1::uuid IS NOT NULL
+  AND f1.user_id = $2
+  AND f1.parent_id = $1::uuid
+  AND f1.name = $3
+  AND f1.status = 'active'
+UNION ALL
+SELECT f2.id, f2.user_id, f2.parent_id, f2.name, f2.kind, f2.mime_type, f2.size, f2.hash_algorithm, f2.hash_value, f2.encryption, f2.encryption_key_version, f2.status, f2.mod_time, f2.generation, f2.created_at, f2.updated_at, f2.deleted_at
+FROM /* TEMPLATE: schema */files f2
+WHERE $1::uuid IS NULL
+  AND f2.user_id = $2
+  AND f2.parent_id IS NULL
+  AND f2.name = $3
+  AND f2.status = 'active'
 `
 
 type ResolveActiveChildParams struct {
-	UserID   int64       `json:"user_id"`
 	ParentID pgtype.UUID `json:"parent_id"`
+	UserID   int64       `json:"user_id"`
 	Name     string      `json:"name"`
 }
 
 func (q *Queries) ResolveActiveChild(ctx context.Context, arg ResolveActiveChildParams) (*File, error) {
-	row := q.db.QueryRow(ctx, resolveActiveChild, arg.UserID, arg.ParentID, arg.Name)
+	row := q.db.QueryRow(ctx, resolveActiveChild, arg.ParentID, arg.UserID, arg.Name)
 	var i File
 	err := row.Scan(
 		&i.ID,
@@ -1752,23 +1790,33 @@ func (q *Queries) ResolveActiveChild(ctx context.Context, arg ResolveActiveChild
 }
 
 const resolveActiveChildFolder = `-- name: ResolveActiveChildFolder :one
-SELECT id
-FROM /* TEMPLATE: schema */files
-WHERE user_id = $1
-  AND parent_id IS NOT DISTINCT FROM $2::uuid
-  AND name = $3
-  AND kind = 'folder'
-  AND status = 'active'
+SELECT f1.id
+FROM /* TEMPLATE: schema */files f1
+WHERE $1::uuid IS NOT NULL
+  AND f1.user_id = $2
+  AND f1.parent_id = $1::uuid
+  AND f1.name = $3
+  AND f1.kind = 'folder'
+  AND f1.status = 'active'
+UNION ALL
+SELECT f2.id
+FROM /* TEMPLATE: schema */files f2
+WHERE $1::uuid IS NULL
+  AND f2.user_id = $2
+  AND f2.parent_id IS NULL
+  AND f2.name = $3
+  AND f2.kind = 'folder'
+  AND f2.status = 'active'
 `
 
 type ResolveActiveChildFolderParams struct {
-	UserID   int64       `json:"user_id"`
 	ParentID pgtype.UUID `json:"parent_id"`
+	UserID   int64       `json:"user_id"`
 	Name     string      `json:"name"`
 }
 
 func (q *Queries) ResolveActiveChildFolder(ctx context.Context, arg ResolveActiveChildFolderParams) (pgtype.UUID, error) {
-	row := q.db.QueryRow(ctx, resolveActiveChildFolder, arg.UserID, arg.ParentID, arg.Name)
+	row := q.db.QueryRow(ctx, resolveActiveChildFolder, arg.ParentID, arg.UserID, arg.Name)
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
@@ -1913,7 +1961,8 @@ carried AS (
   SELECT f.parent_id, c.total
   FROM carried c
   JOIN /* TEMPLATE: schema */files f ON f.id = c.id
-  WHERE f.parent_id IS NOT NULL
+  WHERE f.kind = 'folder'
+    AND f.parent_id IS NOT NULL
 ),
 folder_totals AS (
   SELECT c.id, SUM(c.total)::bigint AS total
@@ -1929,10 +1978,11 @@ FROM (
   WHERE f.kind = 'folder'
 ) AS desired
 WHERE folder.id = desired.id
+  AND folder.kind = 'folder'
   AND folder.size IS DISTINCT FROM desired.total
 `
 
-// Carry each folder's own total up to its ancestors, so only folders recurse.
+// Carry each folder's own total up to its ancestors using only folder rows.
 func (q *Queries) RollupFolderSizes(ctx context.Context) (int64, error) {
 	result, err := q.db.Exec(ctx, rollupFolderSizes)
 	if err != nil {

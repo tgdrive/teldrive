@@ -163,6 +163,12 @@ func Migrate(ctx context.Context, cfg Config) error {
 			return fmt.Errorf("apply River migration line %q: %w", line, err)
 		}
 	}
+	riverJobTable := pgx.Identifier{cfg.Schema, "river_job"}.Sanitize()
+	if _, err := pool.Exec(ctx, fmt.Sprintf(`CREATE INDEX IF NOT EXISTS river_job_user_id_idx
+ON %s ((COALESCE(args->>'user_id', metadata->>'user_id')), id DESC)
+WHERE COALESCE(args->>'user_id', metadata->>'user_id') IS NOT NULL`, riverJobTable)); err != nil {
+		return fmt.Errorf("create River user index: %w", err)
+	}
 	return nil
 }
 

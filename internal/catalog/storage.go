@@ -58,78 +58,117 @@ type StorageActivity struct {
 	OccurredAt   time.Time
 }
 
+type dashboardGrowthJSON struct {
+	Day          string `json:"day"`
+	AddedBytes   int64  `json:"added_bytes"`
+	LogicalBytes int64  `json:"logical_bytes"`
+}
+
+type dashboardCategoryJSON struct {
+	Category   string `json:"category"`
+	TotalFiles int64  `json:"total_files"`
+	TotalSize  int64  `json:"total_size"`
+}
+
+type dashboardChannelJSON struct {
+	ChannelID     int64      `json:"channel_id"`
+	Name          string     `json:"name"`
+	Selected      bool       `json:"selected"`
+	Health        string     `json:"health"`
+	LastCheckedAt *time.Time `json:"last_checked_at"`
+	PartCount     int64      `json:"part_count"`
+	StoredBytes   int64      `json:"stored_bytes"`
+}
+
+type dashboardActivityJSON struct {
+	ID           int64           `json:"id"`
+	EventType    string          `json:"event_type"`
+	ResourceType string          `json:"resource_type"`
+	ResourceID   *string         `json:"resource_id"`
+	Payload      json.RawMessage `json:"payload"`
+	OccurredAt   time.Time       `json:"occurred_at"`
+}
+
 func (s *Service) StorageDashboard(ctx context.Context, userID int64) (StorageDashboard, error) {
 	if userID <= 0 {
 		return StorageDashboard{}, ErrInvalidOwner
 	}
-	totals, err := s.queries.GetStorageDashboardTotals(ctx, userID)
-	if err != nil {
-		return StorageDashboard{}, fmt.Errorf("get storage totals: %w", err)
-	}
-	cleanup, err := s.queries.GetStorageCleanupStatistics(ctx, userID)
-	if err != nil {
-		return StorageDashboard{}, fmt.Errorf("get storage cleanup statistics: %w", err)
-	}
-	growthRows, err := s.queries.ListStorageGrowth(ctx, userID)
-	if err != nil {
-		return StorageDashboard{}, fmt.Errorf("list storage growth: %w", err)
-	}
-	channelRows, err := s.queries.ListStorageChannelStatistics(ctx, userID)
-	if err != nil {
-		return StorageDashboard{}, fmt.Errorf("list storage channels: %w", err)
-	}
-	activityRows, err := s.queries.ListRecentStorageActivity(ctx, sqlcgen.ListRecentStorageActivityParams{
+	row, err := s.queries.GetStorageDashboard(ctx, sqlcgen.GetStorageDashboardParams{
 		UserID: userID, ActivityLimit: 8,
 	})
 	if err != nil {
-		return StorageDashboard{}, fmt.Errorf("list storage activity: %w", err)
+		return StorageDashboard{}, fmt.Errorf("get storage dashboard: %w", err)
 	}
-	categories, err := s.CategoryStatistics(ctx, userID)
-	if err != nil {
-		return StorageDashboard{}, err
+
+	var (
+		growthRows   []dashboardGrowthJSON
+		categoryRows []dashboardCategoryJSON
+		channelRows  []dashboardChannelJSON
+		activityRows []dashboardActivityJSON
+	)
+	if err := json.Unmarshal(row.Growth, &growthRows); err != nil {
+		return StorageDashboard{}, fmt.Errorf("decode storage growth: %w", err)
+	}
+	if err := json.Unmarshal(row.Categories, &categoryRows); err != nil {
+		return StorageDashboard{}, fmt.Errorf("decode storage categories: %w", err)
+	}
+	if err := json.Unmarshal(row.Channels, &channelRows); err != nil {
+		return StorageDashboard{}, fmt.Errorf("decode storage channels: %w", err)
+	}
+	if err := json.Unmarshal(row.Activity, &activityRows); err != nil {
+		return StorageDashboard{}, fmt.Errorf("decode storage activity: %w", err)
 	}
 
 	result := StorageDashboard{
 		Summary: StorageSummary{
-			LogicalBytes: totals.LogicalBytes,
-			ActiveFiles:  totals.ActiveFiles, ActiveFolders: totals.ActiveFolders,
-			TrashedFiles: totals.TrashedFiles, TrashBytes: totals.TrashBytes,
+			LogicalBytes: row.LogicalBytes,
+			ActiveFiles:  row.ActiveFiles, ActiveFolders: row.ActiveFolders,
+			TrashedFiles: row.TrashedFiles, TrashBytes: row.TrashBytes,
 		},
-		Categories: categories,
+		Categories: make([]CategoryStatistic, 0, len(categoryRows)),
 		Cleanup: StorageCleanupStatistics{
-			TrashBytes: cleanup.TrashBytes, StaleUploadBytes: cleanup.StaleUploadBytes,
-			StaleUploads:          cleanup.StaleUploads,
-			TotalReclaimableBytes: cleanup.TrashBytes + cleanup.StaleUploadBytes,
+			TrashBytes: row.CleanupTrashBytes, StaleUploadBytes: row.StaleUploadBytes,
+			StaleUploads:          row.StaleUploads,
+			TotalReclaimableBytes: row.CleanupTrashBytes + row.StaleUploadBytes,
 		},
 		Growth:   make([]StorageGrowthPoint, 0, len(growthRows)),
 		Channels: make([]StorageChannelStatistic, 0, len(channelRows)),
 		Activity: make([]StorageActivity, 0, len(activityRows)),
 	}
-	for _, row := range growthRows {
-		result.Growth = append(result.Growth, StorageGrowthPoint{
-			Day: row.Day.Time.UTC(), AddedBytes: row.AddedBytes, LogicalBytes: row.LogicalBytes,
+	for _, item := range categoryRows {
+		result.Categories = append(result.Categories, CategoryStatistic{
+			Category: item.Category, TotalFiles: item.TotalFiles, TotalSize: item.TotalSize,
 		})
 	}
-	for _, row := range channelRows {
-		item := StorageChannelStatistic{
-			ChannelID: row.ChannelID, Name: row.Name, Selected: row.Selected, Health: row.Health,
-			PartCount: row.PartCount, StoredBytes: row.StoredBytes,
+	for _, item := range growthRows {
+		day, err := time.Parse(time.DateOnly, item.Day)
+		if err != nil {
+			return StorageDashboard{}, fmt.Errorf("parse storage growth day %q: %w", item.Day, err)
 		}
-		if row.LastCheckedAt.Valid {
-			value := row.LastCheckedAt.Time.UTC()
-			item.LastCheckedAt = &value
-		}
-		result.Channels = append(result.Channels, item)
+		result.Growth = append(result.Growth, StorageGrowthPoint{
+			Day: day.UTC(), AddedBytes: item.AddedBytes, LogicalBytes: item.LogicalBytes,
+		})
 	}
-	for _, row := range activityRows {
-		item := StorageActivity{
-			ID: row.ID, Type: row.EventType, ResourceType: row.ResourceType,
-			OccurredAt: row.OccurredAt.Time.UTC(), Label: storageActivityLabel(row.EventType, row.Payload),
+	for _, item := range channelRows {
+		entry := StorageChannelStatistic{
+			ChannelID: item.ChannelID, Name: item.Name, Selected: item.Selected, Health: item.Health,
+			PartCount: item.PartCount, StoredBytes: item.StoredBytes,
 		}
-		if row.ResourceID.Valid {
-			item.ResourceID = row.ResourceID.String
+		if item.LastCheckedAt != nil {
+			value := item.LastCheckedAt.UTC()
+			entry.LastCheckedAt = &value
 		}
-		result.Activity = append(result.Activity, item)
+		result.Channels = append(result.Channels, entry)
+	}
+	for _, item := range activityRows {
+		entry := StorageActivity{
+			ID: item.ID, Type: item.EventType, ResourceType: item.ResourceType,
+			OccurredAt: item.OccurredAt.UTC(), Label: storageActivityLabel(item.EventType, item.Payload),
+		}
+		if item.ResourceID != nil {
+			entry.ResourceID = *item.ResourceID
+		}
+		result.Activity = append(result.Activity, entry)
 	}
 	return result, nil
 }

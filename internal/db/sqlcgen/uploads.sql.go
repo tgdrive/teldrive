@@ -458,26 +458,47 @@ func (q *Queries) FinalizeUploadExpectedSize(ctx context.Context, arg FinalizeUp
 
 const findResumableUploadSessions = `-- name: FindResumableUploadSessions :many
 SELECT id, user_id, parent_id, name, expected_size, expected_hash_algorithm, expected_hash_value, mime_type, mod_time, encryption, encryption_key_version, conflict_policy, part_size, state, file_id, expires_at, created_at, updated_at, completed_at
-FROM /* TEMPLATE: schema */upload_sessions
-WHERE user_id = $1
-  AND parent_id IS NOT DISTINCT FROM $2::uuid
-  AND name = $3
-  AND expected_size = $4
-  AND encryption = $5
-  AND conflict_policy = 'replace'
-  AND expires_at > now()
-  AND state = 'open'
-  AND mime_type IS NOT DISTINCT FROM $6::text
-  AND (
-    NOT $7::boolean
-    OR abs(extract(epoch FROM (mod_time - $8::timestamptz))) <= 1
-  )
+FROM (
+    SELECT us1.id, us1.user_id, us1.parent_id, us1.name, us1.expected_size, us1.expected_hash_algorithm, us1.expected_hash_value, us1.mime_type, us1.mod_time, us1.encryption, us1.encryption_key_version, us1.conflict_policy, us1.part_size, us1.state, us1.file_id, us1.expires_at, us1.created_at, us1.updated_at, us1.completed_at
+    FROM /* TEMPLATE: schema */upload_sessions us1
+    WHERE $1::uuid IS NOT NULL
+      AND us1.user_id = $2
+      AND us1.parent_id = $1::uuid
+      AND us1.name = $3
+      AND us1.expected_size = $4
+      AND us1.encryption = $5
+      AND us1.conflict_policy = 'replace'
+      AND us1.expires_at > now()
+      AND us1.state = 'open'
+      AND us1.mime_type IS NOT DISTINCT FROM $6::text
+      AND (
+        NOT $7::boolean
+        OR abs(extract(epoch FROM (us1.mod_time - $8::timestamptz))) <= 1
+      )
+    UNION ALL
+    SELECT us2.id, us2.user_id, us2.parent_id, us2.name, us2.expected_size, us2.expected_hash_algorithm, us2.expected_hash_value, us2.mime_type, us2.mod_time, us2.encryption, us2.encryption_key_version, us2.conflict_policy, us2.part_size, us2.state, us2.file_id, us2.expires_at, us2.created_at, us2.updated_at, us2.completed_at
+    FROM /* TEMPLATE: schema */upload_sessions us2
+    WHERE $1::uuid IS NULL
+      AND us2.user_id = $2
+      AND us2.parent_id IS NULL
+      AND us2.name = $3
+      AND us2.expected_size = $4
+      AND us2.encryption = $5
+      AND us2.conflict_policy = 'replace'
+      AND us2.expires_at > now()
+      AND us2.state = 'open'
+      AND us2.mime_type IS NOT DISTINCT FROM $6::text
+      AND (
+        NOT $7::boolean
+        OR abs(extract(epoch FROM (us2.mod_time - $8::timestamptz))) <= 1
+      )
+) AS resumable_sessions
 ORDER BY created_at DESC, id DESC
 `
 
 type FindResumableUploadSessionsParams struct {
-	UserID       int64              `json:"user_id"`
 	ParentID     pgtype.UUID        `json:"parent_id"`
+	UserID       int64              `json:"user_id"`
 	Name         string             `json:"name"`
 	ExpectedSize int64              `json:"expected_size"`
 	Encryption   bool               `json:"encryption"`
@@ -488,8 +509,8 @@ type FindResumableUploadSessionsParams struct {
 
 func (q *Queries) FindResumableUploadSessions(ctx context.Context, arg FindResumableUploadSessionsParams) ([]*UploadSession, error) {
 	rows, err := q.db.Query(ctx, findResumableUploadSessions,
-		arg.UserID,
 		arg.ParentID,
+		arg.UserID,
 		arg.Name,
 		arg.ExpectedSize,
 		arg.Encryption,
@@ -1256,7 +1277,7 @@ const lockUploadDestinationConflict = `-- name: LockUploadDestinationConflict :o
 SELECT id, user_id, parent_id, name, kind, mime_type, size, hash_algorithm, hash_value, encryption, encryption_key_version, status, mod_time, generation, created_at, updated_at, deleted_at
 FROM /* TEMPLATE: schema */files
 WHERE user_id = $1
-  AND parent_id IS NOT DISTINCT FROM $2::uuid
+  AND parent_id = $2::uuid
   AND name = $3
   AND status = 'active'
 FOR UPDATE
@@ -1270,6 +1291,46 @@ type LockUploadDestinationConflictParams struct {
 
 func (q *Queries) LockUploadDestinationConflict(ctx context.Context, arg LockUploadDestinationConflictParams) (*File, error) {
 	row := q.db.QueryRow(ctx, lockUploadDestinationConflict, arg.UserID, arg.ParentID, arg.Name)
+	var i File
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.ParentID,
+		&i.Name,
+		&i.Kind,
+		&i.MimeType,
+		&i.Size,
+		&i.HashAlgorithm,
+		&i.HashValue,
+		&i.Encryption,
+		&i.EncryptionKeyVersion,
+		&i.Status,
+		&i.ModTime,
+		&i.Generation,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+	)
+	return &i, err
+}
+
+const lockUploadRootDestinationConflict = `-- name: LockUploadRootDestinationConflict :one
+SELECT id, user_id, parent_id, name, kind, mime_type, size, hash_algorithm, hash_value, encryption, encryption_key_version, status, mod_time, generation, created_at, updated_at, deleted_at
+FROM /* TEMPLATE: schema */files
+WHERE user_id = $1
+  AND parent_id IS NULL
+  AND name = $2
+  AND status = 'active'
+FOR UPDATE
+`
+
+type LockUploadRootDestinationConflictParams struct {
+	UserID int64  `json:"user_id"`
+	Name   string `json:"name"`
+}
+
+func (q *Queries) LockUploadRootDestinationConflict(ctx context.Context, arg LockUploadRootDestinationConflictParams) (*File, error) {
+	row := q.db.QueryRow(ctx, lockUploadRootDestinationConflict, arg.UserID, arg.Name)
 	var i File
 	err := row.Scan(
 		&i.ID,

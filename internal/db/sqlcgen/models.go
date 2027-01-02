@@ -455,6 +455,11 @@ type Channel struct {
 	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
 }
 
+type ChannelPartCount struct {
+	ChannelID int64 `json:"channel_id"`
+	PartCount int64 `json:"part_count"`
+}
+
 type EventStreamTicket struct {
 	TokenHash []byte             `json:"token_hash"`
 	UserID    int64              `json:"user_id"`
@@ -640,6 +645,20 @@ type User struct {
 	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
 	Role        UserRole           `json:"role"`
 	DisabledAt  pgtype.Timestamptz `json:"disabled_at"`
+}
+
+type UserCategoryStat struct {
+	UserID     int64  `json:"user_id"`
+	Category   string `json:"category"`
+	TotalFiles int64  `json:"total_files"`
+	TotalSize  int64  `json:"total_size"`
+}
+
+type UserChannelStorageStat struct {
+	UserID      int64 `json:"user_id"`
+	ChannelID   int64 `json:"channel_id"`
+	PartCount   int64 `json:"part_count"`
+	StoredBytes int64 `json:"stored_bytes"`
 }
 
 type UserEvent struct {

@@ -12,7 +12,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/tgdrive/teldrive/v2/internal/cache"
@@ -332,37 +331,7 @@ func (s *Service) List(ctx context.Context, in ListInput) ([]*sqlcgen.File, erro
 	if in.Order == "" {
 		in.Order = "asc"
 	}
-	if in.Bookmarked || in.Encrypted != nil || in.Scope != "folder" || len(in.Categories) > 0 || in.UpdatedAfter != nil || in.UpdatedBefore != nil || in.SearchType != "text" || in.Sort != "name" || in.Order != "asc" || in.AfterValue != "" {
-		return s.listAdvanced(ctx, in)
-	}
-	var kind sqlcgen.NullFileKind
-	if in.Kind != nil {
-		kind = sqlcgen.NullFileKind{FileKind: *in.Kind, Valid: true}
-	}
-	var search pgtype.Text
-	if strings.TrimSpace(in.Search) != "" {
-		search = dbtypes.Text(in.Search)
-	}
-	var afterName pgtype.Text
-	var afterID pgtype.UUID
-	if in.AfterName != "" && in.AfterID != nil {
-		afterName = dbtypes.Text(in.AfterName)
-		afterID = dbtypes.UUID(*in.AfterID)
-	}
-	items, err := s.queries.ListFiles(ctx, sqlcgen.ListFilesParams{
-		UserID:    in.UserID,
-		ParentID:  dbtypes.OptionalUUID(in.ParentID),
-		Status:    in.Status,
-		Kind:      kind,
-		Search:    search,
-		AfterName: afterName,
-		AfterID:   afterID,
-		PageSize:  in.Limit,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("list files: %w", err)
-	}
-	return items, nil
+	return s.listDynamic(ctx, in)
 }
 
 // BookmarkFiles adds active files and folders to the user's bookmarks.

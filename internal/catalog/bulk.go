@@ -207,9 +207,7 @@ func (s *Service) bulkMove(ctx context.Context, userID int64, rawIDs []uuid.UUID
 		return result, nil
 	}
 
-	destination, err := queries.LockActiveDestinationEntries(ctx, sqlcgen.LockActiveDestinationEntriesParams{
-		UserID: userID, ParentID: dbtypes.OptionalUUID(parentID),
-	})
+	destination, err := lockActiveDestinationEntries(ctx, queries, userID, parentID)
 	if err != nil {
 		return nil, fmt.Errorf("lock bulk move destination entries: %w", err)
 	}
